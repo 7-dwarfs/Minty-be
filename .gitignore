@@ -1,0 +1,52 @@
+# Local Spring configuration (API keys and database credentials)
+application*.yaml
+application*.yml
+application*.properties
+# Sanitized configuration examples may be shared.
+!application*.example.yaml
+!application*.example.yml
+!application*.example.properties
+
+# Local environment variables
+.env
+.env.*
+!.env.example
+
+# Gradle / Java (keep the Gradle Wrapper in Git)
+.gradle/
+.kotlin/
+build/
+out/
+bin/
+*.class
+!gradle/wrapper/gradle-wrapper.jar
+!**/src/main/**/build/
+!**/src/test/**/build/
+!**/src/main/**/bin/
+!**/src/test/**/bin/
+!**/src/main/**/out/
+!**/src/test/**/out/
+
+# IDE / editor settings
+.idea/
+*.iml
+*.ipr
+*.iws
+.vscode/
+.classpath
+.project
+.settings/
+.factorypath
+.apt_generated/
+.springBeans
+.sts4-cache/
+
+# Logs / operating system files
+logs/
+*.log
+.DS_Store
+Thumbs.db
+Desktop.ini
+*.swp
+*.swo
+*~
