@@ -60,3 +60,10 @@ OAuth 로그인 후 사용자 정보를 저장하도록 처리
 - 브랜치 이름은 `타입/작업내용`으로 작성합니다. 이슈가 있으면 번호를 포함할 수 있습니다.
 - 예: `feat/12-login`, `fix/meeting-time`, `docs/setup-guide`
 - PR을 올린 뒤 팀원의 리뷰와 필요한 검증을 거쳐 병합합니다.
+
+### 코드 리뷰 자동화
+
+- [`.coderabbit.yaml`](.coderabbit.yaml)에서 CodeRabbit 리뷰 언어를 한국어(`ko-KR`)로 설정합니다.
+- [`.github/CODEOWNERS`](.github/CODEOWNERS)에 전체 멤버를 등록하여 모든 파일에 대해 PR 작성자를 제외한 멤버들에게 자동으로 리뷰를 요청합니다.
+- 리뷰어 자동 요청은 `CODEOWNERS`가 PR 대상 브랜치에 반영된 뒤 적용됩니다. Draft PR은 리뷰 준비 상태로 전환할 때 요청됩니다.
+- 멤버가 추가되거나 탈퇴하면 `CODEOWNERS`의 계정 목록을 갱신합니다. 등록 계정에는 저장소 쓰기 권한이 필요합니다.
