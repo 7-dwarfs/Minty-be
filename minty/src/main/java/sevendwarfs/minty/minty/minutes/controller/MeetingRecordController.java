@@ -1,0 +1,35 @@
+package sevendwarfs.minty.minty.minutes.controller;
+
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestHeader;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+import sevendwarfs.minty.minty.common.dto.ApiResponse;
+import sevendwarfs.minty.minty.minutes.dto.MeetingRecordResponseDTO;
+import sevendwarfs.minty.minty.minutes.service.MeetingRecordService;
+
+@Tag(name = "회의 기록", description = "회의 정보·회의 내용·회의록 열람")
+@RestController
+@RequestMapping("/api/meetings")
+@RequiredArgsConstructor
+public class MeetingRecordController {
+
+    private final MeetingRecordService meetingRecordService;
+
+    @Operation(summary = "회의 기록 조회")
+    @GetMapping("/{meetingId}/record")
+    public ResponseEntity<ApiResponse<MeetingRecordResponseDTO>> findMeetingRecord(
+            @PathVariable Long meetingId,
+            // TODO(#21): Spring Security 적용 후 @AuthenticationPrincipal로 교체
+            @RequestHeader("X-Member-Id") Long loginMemberId) {
+        MeetingRecordResponseDTO response = meetingRecordService.findMeetingRecord(meetingId, loginMemberId);
+        return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK, "회의 기록을 조회했습니다.", response));
+    }
+}
+
