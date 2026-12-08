@@ -1,0 +1,27 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+language: ko-KR
+enable_free_tier: true
+
+reviews:
+  profile: chill
+  high_level_summary: true
+  collapse_walkthrough: true
+  path_filters:
+    - "!minty/gradle/wrapper/**"
+    - "!minty/gradlew"
+    - "!minty/gradlew.bat"
+    - "!**/*.jar"
+    - "!minty/build/**"
+  auto_review:
+    enabled: true
+    drafts: false
+    ignore_title_keywords:
+      - "WIP"
+      - "DO NOT REVIEW"
+  tools:
+    gitleaks:
+      enabled: true
+    yamllint:
+      enabled: true
+    actionlint:
+      enabled: true
