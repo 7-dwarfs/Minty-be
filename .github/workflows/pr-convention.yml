@@ -1,0 +1,101 @@
+name: PR Convention Check
+
+on:
+  pull_request:
+    branches:
+      - main
+    types:
+      - opened
+      - edited
+      - reopened
+      - synchronize
+
+permissions:
+  contents: read
+  pull-requests: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check-conventions:
+    name: Validate Branch, Title, Commits & Issue Link
+    runs-on: ubuntu-latest
+    if: github.actor != 'dependabot[bot]'
+
+    steps:
+      - name: Validate PR conventions
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const pr = context.payload.pull_request;
+            const errors = [];
+
+            const branchPattern = /^(feat|fix|refactor|test|docs|chore)\/[a-zA-Z0-9._-]+$/;
+            const headerPattern = /^(feat|fix|refactor|test|docs|chore): \S+/;
+            const declarativeEnding = /다\.?$/;
+
+            // 1. Branch name check
+            const branchName = pr.head.ref;
+            if (!branchPattern.test(branchName)) {
+              errors.push(
+                `[브랜치명] '${branchName}'은(는) '타입/작업내용' 형식이 아닙니다. (허용 타입: feat, fix, refactor, test, docs, chore / 예: feat/12-login)`
+              );
+            }
+
+            // 2. PR title check
+            const title = (pr.title || '').trim();
+            if (!headerPattern.test(title)) {
+              errors.push(
+                `[PR 제목] '${title}'은(는) 'type: 헤더' 형식이 아닙니다. (허용 타입: feat, fix, refactor, test, docs, chore)`
+              );
+            } else if (declarativeEnding.test(title)) {
+              errors.push(
+                `[PR 제목] '${title}'은(는) 서술형('~다.')으로 끝납니다. 명사형으로 작성해 주세요.`
+              );
+            }
+
+            // 3. Issue link check (strip HTML comments so template placeholder '#12' does not falsely pass)
+            const rawBody = pr.body || '';
+            const cleanBody = rawBody.replace(/<!--[\s\S]*?-->/g, '');
+            if (!/#\d+/.test(cleanBody)) {
+              errors.push(
+                `[관련 이슈] PR 본문에 이슈 번호(예: #12 또는 Closes #12)가 없습니다. 모든 작업은 이슈를 연결해 주세요.`
+              );
+            }
+
+            // 4. Commit message check (non-merge commits in this PR)
+            const commits = await github.paginate(github.rest.pulls.listCommits, {
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              pull_number: pr.number,
+              per_page: 100,
+            });
+
+            for (const commit of commits) {
+              if (commit.parents && commit.parents.length > 1) {
+                continue; // skip merge commits
+              }
+              const subject = (commit.commit.message || '').split('\n')[0].trim();
+              if (subject.startsWith('Revert ')) {
+                continue;
+              }
+              const shortSha = commit.sha.slice(0, 7);
+              if (!headerPattern.test(subject)) {
+                errors.push(
+                  `[커밋 ${shortSha}] '${subject}'은(는) 'type: 헤더' 형식이 아닙니다.`
+                );
+              } else if (declarativeEnding.test(subject)) {
+                errors.push(
+                  `[커밋 ${shortSha}] '${subject}'은(는) 서술형('~다.')으로 끝납니다. 명사형으로 작성해 주세요.`
+                );
+              }
+            }
+
+            if (errors.length > 0) {
+              core.error('협업 규칙(README.md) 위반 항목이 발견되었습니다:\n' + errors.map(e => `- ${e}`).join('\n'));
+              core.setFailed(`PR 컨벤션 검증 실패 (${errors.length}건)`);
+            } else {
+              core.info('모든 PR 컨벤션 검증(브랜치명, PR 제목, 이슈 연결, 커밋 메시지)을 통과했습니다.');
+            }

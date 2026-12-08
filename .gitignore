@@ -6,6 +6,8 @@ application*.properties
 !application*.example.yaml
 !application*.example.yml
 !application*.example.properties
+# Sanitized test profile (H2 in-memory DB + dummy values only; never put real secrets here)
+!minty/src/test/resources/application-test.yaml
 
 # Local environment variables
 .env
