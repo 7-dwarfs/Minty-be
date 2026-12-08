@@ -22,7 +22,7 @@ jobs:
   check-conventions:
     name: Validate Branch, Title, Commits & Issue Link
     runs-on: ubuntu-latest
-    if: github.actor != 'dependabot[bot]'
+    if: github.event.pull_request.user.login != 'dependabot[bot]'
 
     steps:
       - name: Validate PR conventions
@@ -34,7 +34,7 @@ jobs:
 
             const branchPattern = /^(feat|fix|refactor|test|docs|chore)\/[a-zA-Z0-9._-]+$/;
             const headerPattern = /^(feat|fix|refactor|test|docs|chore): \S+/;
-            const declarativeEnding = /다\.?$/;
+            const declarativeEnding = /(?:했|였|됐|졌|났|왔|갔|봤|줬|섰|었|았|겠|한|된|하|있|없|는|니)다\.?$/;
 
             // 1. Branch name check
             const branchName = pr.head.ref;
