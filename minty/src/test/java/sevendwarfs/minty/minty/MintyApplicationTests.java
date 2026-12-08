@@ -1,10 +1,10 @@
-package sevendwarfs.meetingmate.meetingmate;
+package sevendwarfs.minty.minty;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
 
 @SpringBootTest
-class MeetingMateApplicationTests {
+class MintyApplicationTests {
 
     @Test
     void contextLoads() {
