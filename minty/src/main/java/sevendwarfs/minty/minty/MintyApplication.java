@@ -1,13 +1,13 @@
-package sevendwarfs.meetingmate.meetingmate;
+package sevendwarfs.minty.minty;
 
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 
 @SpringBootApplication
-public class MeetingMateApplication {
+public class MintyApplication {
 
     public static void main(String[] args) {
-        SpringApplication.run(MeetingMateApplication.class, args);
+        SpringApplication.run(MintyApplication.class, args);
     }
 
 }
