@@ -1,4 +1,4 @@
-# [AGENTS.md](http://AGENTS.md)
+# AGENTS.md
 
 ## 프로젝트
 
@@ -11,3 +11,37 @@
 - 문서 공부와 조사를 포함한 모든 작업은 먼저 이슈를 등록한 뒤 시작하고, 커밋과 PR에 해당 이슈를 연결한다.
 - 작업 전에 관련 코드와 문서를 확인하고, 요청받은 범위 안에서 변경한다. 기존 팀원의 작업과 무관한 변경을 보존한다.
 - API 키, 비밀번호, 토큰 등 비밀값을 코드나 저장소에 기록하지 않는다. 설정 예시에는 실제 비밀값을 넣지 않는다.
+
+## 이슈 단위 작업
+
+자세한 규칙과 이유는 `docs/CONTRIBUTING.md` 3절 "작업 범위"에 있다.
+
+- 작업은 이슈 하나 단위로 한다. 시작할 때 이슈 본문(`gh issue view 번호`)의 작업 내용과 완료 조건을 읽고, 현재 브랜치 이름의 이슈 번호가 그 이슈인지 확인한다.
+- 파일을 바꾸는 범위는 그 이슈가 정의한 문제뿐이다. 다른 버그 수정, 리팩터링, 바꾸지 않은 줄의 형식 정리, 다른 기능의 파일 수정은 하지 않는다.
+- 구현을 위해 기존 파일을 읽고 검토하는 것은 범위와 상관없이 할 수 있다.
+- 구현에 꼭 필요한 범위 밖 변경(공통 코드, 설정, 의존성)은 사용자에게 확인한 뒤 하고, PR 본문의 "범위 밖 변경"에 이유를 적는다.
+- 범위 밖 문제를 발견하면 고치지 않고 사용자에게 알리며, 새 이슈 초안을 제안한다.
+- 이슈에 작업 내용이나 완료 조건이 없거나 불명확하면 구현하기 전에 사용자에게 확인한다.
+
+## 규칙 문서
+
+팀 규칙은 아래 문서에만 적는다. 이 파일과 스킬에는 규칙을 복사하지 않고 위치만 적는다. 이 파일의 요약과 규칙 문서가 다르면 규칙 문서를 따른다. 규칙 문서는 모두 팀 합의 전 초안이다.
+
+| 문서 | 내용 | 읽는 때 |
+| --- | --- | --- |
+| [`docs/CONTRIBUTING.md`](docs/CONTRIBUTING.md) | 깃 컨벤션: 기능 ID와 작업 3단계, 이슈, 라벨, 브랜치, 커밋, PR, 리뷰, 병합, 노션 WBS 연결 | 이슈·브랜치·커밋·PR을 만들거나 검토하기 전 |
+| [`.github/ISSUE_TEMPLATE/`](.github/ISSUE_TEMPLATE/), [`.github/pull_request_template.md`](.github/pull_request_template.md) | 이슈·PR 본문 양식 | 이슈·PR 본문을 쓸 때 |
+| [`.agents/skills/`](.agents/skills/) | 스킬 원본. Codex와 Gemini CLI는 이 폴더를, Claude Code는 복사본 `.claude/skills/`를 읽는다 | 작업을 시작할 때, 스킬을 고칠 때 |
+| [`.agents/skills/check-commit-message/SKILL.md`](.agents/skills/check-commit-message/SKILL.md) | 커밋 메시지 검토 절차 | 커밋하기 전 |
+
+## 에이전트가 지킬 것
+
+자세한 규칙과 이유는 괄호 안의 절에 있다.
+
+- 작업을 시작하거나 다시 시작할 때마다 최신 `main`을 먼저 받는다. 로컬 `main`에서 커밋하지 않는다. (CONTRIBUTING 5절)
+- 이슈·브랜치·PR의 제목과 이름은 규칙 문서의 형식을 따르고, 이슈·PR 본문은 템플릿의 절을 채운다. (CONTRIBUTING 3·5·7절)
+- 커밋하기 전에 `check-commit-message` 스킬로 메시지를 검토한다.
+- 도구가 이 저장소의 스킬 목록을 보여 주지 않으면, 작업을 시작할 때 `.agents/skills/*/SKILL.md`의 `description`을 확인하고 작업에 맞는 스킬을 읽어 따른다.
+- 스킬은 원본 `.agents/skills/`에서만 고친다. `.claude/skills/`는 Claude Code용 복사본이라 직접 고치지 않는다. 스킬을 추가·수정·삭제하면 `java scripts/SyncAgentSkills.java`를 실행하고, 두 폴더의 변경을 같은 커밋에 넣는다. (CONTRIBUTING 2절)
+- 커밋 메시지에 에이전트가 작성했다는 기록(`Co-Authored-By: Claude …`, `Generated with …` 등)을 남기지 않는다. 도구가 자동으로 붙이면 지운다. (CONTRIBUTING 6절)
+- 규칙이 없거나 규칙 문서끼리 다르면 추측해서 정하지 않고 사용자에게 확인한다.
