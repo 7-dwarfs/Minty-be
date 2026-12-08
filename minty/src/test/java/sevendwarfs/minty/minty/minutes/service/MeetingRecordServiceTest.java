@@ -1,6 +1,5 @@
 package sevendwarfs.minty.minty.minutes.service;
 
-import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
@@ -9,7 +8,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import sevendwarfs.minty.minty.common.error.BusinessException;
@@ -25,11 +23,7 @@ import sevendwarfs.minty.minty.member.entity.MemberStatus;
 import sevendwarfs.minty.minty.minutes.dto.MeetingRecordResponseDTO;
 import sevendwarfs.minty.minty.minutes.dto.MeetingRecordResponseDTO.MinutesDTO;
 import sevendwarfs.minty.minty.minutes.entity.Minutes;
-import sevendwarfs.minty.minty.minutes.entity.MinutesActionItem;
-import sevendwarfs.minty.minty.minutes.entity.MinutesDecision;
 import sevendwarfs.minty.minty.minutes.entity.MinutesStatus;
-import sevendwarfs.minty.minty.minutes.repository.MinutesActionItemRepository;
-import sevendwarfs.minty.minty.minutes.repository.MinutesDecisionRepository;
 import sevendwarfs.minty.minty.minutes.repository.MinutesRepository;
 import sevendwarfs.minty.minty.recording.entity.Recording;
 import sevendwarfs.minty.minty.transcript.entity.Transcript;
@@ -37,6 +31,7 @@ import sevendwarfs.minty.minty.transcript.entity.TranscriptSegment;
 import sevendwarfs.minty.minty.transcript.entity.TranscriptStatus;
 import sevendwarfs.minty.minty.transcript.repository.TranscriptRepository;
 import sevendwarfs.minty.minty.transcript.repository.TranscriptSegmentRepository;
+import tools.jackson.databind.json.JsonMapper;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -48,6 +43,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static sevendwarfs.minty.minty.support.MeetingRecordFixtures.START_AT;
 import static sevendwarfs.minty.minty.support.MeetingRecordFixtures.meeting;
 import static sevendwarfs.minty.minty.support.MeetingRecordFixtures.member;
+import static sevendwarfs.minty.minty.support.MeetingRecordFixtures.minutesDocument;
 import static sevendwarfs.minty.minty.support.MeetingRecordFixtures.participant;
 import static sevendwarfs.minty.minty.support.MeetingRecordFixtures.withId;
 
@@ -66,13 +62,6 @@ class MeetingRecordServiceTest {
     @Mock
     private MinutesRepository minutesRepository;
 
-    @Mock
-    private MinutesDecisionRepository minutesDecisionRepository;
-
-    @Mock
-    private MinutesActionItemRepository minutesActionItemRepository;
-
-    @InjectMocks
     private MeetingRecordService meetingRecordService;
 
     private Meeting meeting;
@@ -80,6 +69,8 @@ class MeetingRecordServiceTest {
 
     @BeforeEach
     void setUp() {
+        meetingRecordService = new MeetingRecordService(meetingAccessService, transcriptRepository,
+                transcriptSegmentRepository, minutesRepository, JsonMapper.builder().build());
         Member member = withId(member("host", "홍길동", null, MemberStatus.ACTIVE), 1L);
         meeting = withId(meeting(member, "service-test"), 10L);
         host = withId(participant(meeting, member, ParticipantRole.HOST, InviteStatus.ACCEPTED), 100L);
@@ -94,18 +85,10 @@ class MeetingRecordServiceTest {
         Transcript transcript = withId(Transcript.create(recording, TranscriptStatus.DONE), 30L);
         TranscriptSegment segment = withId(
                 TranscriptSegment.create(transcript, host, "SPEAKER_1", 0, 1000, "진행 상황 공유"), 40L);
-        Minutes minutes = withId(Minutes.create(meeting, MinutesStatus.DONE, "핵심 요약", host), 50L);
-        MinutesDecision decision = withId(MinutesDecision.create(minutes, "일정 확정", 1), 60L);
-        LocalDate dueDate = LocalDate.of(2026, 12, 20);
-        MinutesActionItem action = withId(
-                MinutesActionItem.create(minutes, "자료 정리", host, "AI 이름", dueDate, 1), 70L);
+        Minutes minutes = withId(Minutes.create(meeting, MinutesStatus.DONE, minutesDocument(), host), 50L);
         given(transcriptRepository.findRecordTranscripts(10L)).willReturn(List.of(transcript));
         given(transcriptSegmentRepository.findRecordSegments(List.of(30L))).willReturn(List.of(segment));
         given(minutesRepository.findByMeetingId(10L)).willReturn(Optional.of(minutes));
-        given(minutesDecisionRepository.findAllByMinutesIdOrderBySortOrderAscIdAsc(50L))
-                .willReturn(List.of(decision));
-        given(minutesActionItemRepository.findAllByMinutesIdOrderBySortOrderAscIdAsc(50L))
-                .willReturn(List.of(action));
 
         // when
         MeetingRecordResponseDTO response = meetingRecordService.findMeetingRecord(10L, 1L);
@@ -128,22 +111,16 @@ class MeetingRecordServiceTest {
             assertThat(result.getEndMs()).isEqualTo(1000);
             assertThat(result.getContent()).isEqualTo("진행 상황 공유");
         });
-        assertThat(response.getMinutes().getSummary()).isEqualTo("핵심 요약");
+        assertThat(response.getMinutes().getContent().isObject()).isTrue();
+        assertThat(response.getMinutes().getContent().path("type").asString()).isEqualTo("doc");
+        assertThat(response.getMinutes().getContent())
+                .isEqualTo(JsonMapper.builder().build().readTree(minutesDocument()));
         assertThat(response.getMinutes().getStatus()).isEqualTo(MinutesStatus.DONE);
         assertThat(response.getMinutes().getVersion()).isZero();
         assertThat(response.getMinutes().getLastEditor().getName()).isEqualTo("홍길동");
-        assertThat(response.getMinutes().getDecisions()).singleElement().satisfies(result -> {
-            assertThat(result.getDecisionId()).isEqualTo(60L);
-            assertThat(result.getContent()).isEqualTo("일정 확정");
-            assertThat(result.getSortOrder()).isEqualTo(1);
-        });
-        assertThat(response.getMinutes().getActionItems()).singleElement().satisfies(result -> {
-            assertThat(result.getActionItemId()).isEqualTo(70L);
-            assertThat(result.getContent()).isEqualTo("자료 정리");
-            assertThat(result.getAssigneeParticipantId()).isEqualTo(100L);
-            assertThat(result.getAssigneeName()).isEqualTo("홍길동");
-            assertThat(result.getDueDate()).isEqualTo(dueDate);
-        });
+        assertThat(response.getViewer().getParticipantId()).isEqualTo(100L);
+        assertThat(response.getViewer().getName()).isEqualTo("홍길동");
+        assertThat(response.getViewer().isCanEdit()).isTrue();
     }
 
     @ParameterizedTest
@@ -157,8 +134,7 @@ class MeetingRecordServiceTest {
         assertThatThrownBy(() -> meetingRecordService.findMeetingRecord(10L, 1L))
                 .isInstanceOfSatisfying(BusinessException.class,
                         exception -> assertThat(exception.getErrorCode()).isEqualTo(code));
-        verifyNoInteractions(transcriptRepository, transcriptSegmentRepository, minutesRepository,
-                minutesDecisionRepository, minutesActionItemRepository);
+        verifyNoInteractions(transcriptRepository, transcriptSegmentRepository, minutesRepository);
     }
 
     @ParameterizedTest
@@ -169,20 +145,19 @@ class MeetingRecordServiceTest {
         givenAccess(List.of(host));
         given(transcriptRepository.findRecordTranscripts(10L)).willReturn(List.of());
         given(minutesRepository.findByMeetingId(10L))
-                .willReturn(Optional.of(Minutes.create(meeting, status, "공개하지 않을 요약", host)));
+                .willReturn(Optional.of(Minutes.create(meeting, status, minutesDocument(), host)));
 
         // when
-        MinutesDTO response = meetingRecordService.findMeetingRecord(10L, 1L).getMinutes();
+        MeetingRecordResponseDTO record = meetingRecordService.findMeetingRecord(10L, 1L);
+        MinutesDTO response = record.getMinutes();
 
         // then
         assertThat(response.getStatus()).isEqualTo(status);
-        assertThat(response.getSummary()).isNull();
-        assertThat(response.getDecisions()).isNull();
-        assertThat(response.getActionItems()).isNull();
+        assertThat(response.getContent()).isNull();
         assertThat(response.getVersion()).isNull();
         assertThat(response.getLastEditor()).isNull();
         assertThat(response.getUpdatedAt()).isNull();
-        verifyNoInteractions(minutesDecisionRepository, minutesActionItemRepository);
+        assertThat(record.getViewer().isCanEdit()).isFalse();
     }
 
     @Test
@@ -200,8 +175,9 @@ class MeetingRecordServiceTest {
         assertThat(response.getTranscript().getStatus()).isNull();
         assertThat(response.getTranscript().getSegments()).isNull();
         assertThat(response.getMinutes().getStatus()).isNull();
-        assertThat(response.getMinutes().getSummary()).isNull();
-        verifyNoInteractions(transcriptSegmentRepository, minutesDecisionRepository, minutesActionItemRepository);
+        assertThat(response.getMinutes().getContent()).isNull();
+        assertThat(response.getViewer().isCanEdit()).isFalse();
+        verifyNoInteractions(transcriptSegmentRepository);
     }
 
     @ParameterizedTest
@@ -272,8 +248,8 @@ class MeetingRecordServiceTest {
     }
 
     @Test
-    @DisplayName("연결된 화자와 담당자는 탈퇴 이름을 쓰고 연결이 없으면 원문 이름을 쓴다")
-    void findMeetingRecord_speakerAndAssigneeNames() {
+    @DisplayName("탈퇴한 화자와 수정자는 탈퇴 이름을 쓰고 미연결 화자는 라벨을 쓴다")
+    void findMeetingRecord_speakerAndEditorNames() {
         // given
         Member withdrawn = withId(member("withdrawn", "이영희", null, MemberStatus.WITHDRAWN), 2L);
         MeetingParticipant attendee = withId(
@@ -285,12 +261,8 @@ class MeetingRecordServiceTest {
         given(transcriptSegmentRepository.findRecordSegments(List.of(30L))).willReturn(List.of(
                 withId(TranscriptSegment.create(transcript, attendee, "SPEAKER_1", 0, 1000, "발화"), 40L),
                 withId(TranscriptSegment.create(transcript, null, "SPEAKER_2", 1000, 2000, "발화"), 41L)));
-        Minutes minutes = withId(Minutes.create(meeting, MinutesStatus.DONE, "요약", attendee), 50L);
+        Minutes minutes = withId(Minutes.create(meeting, MinutesStatus.DONE, minutesDocument(), attendee), 50L);
         given(minutesRepository.findByMeetingId(10L)).willReturn(Optional.of(minutes));
-        given(minutesDecisionRepository.findAllByMinutesIdOrderBySortOrderAscIdAsc(50L)).willReturn(List.of());
-        given(minutesActionItemRepository.findAllByMinutesIdOrderBySortOrderAscIdAsc(50L)).willReturn(List.of(
-                withId(MinutesActionItem.create(minutes, "자료 정리", attendee, "이영희", null, 1), 70L),
-                withId(MinutesActionItem.create(minutes, "자료 정리", null, "김철수", null, 2), 71L)));
 
         // when
         MeetingRecordResponseDTO response = meetingRecordService.findMeetingRecord(10L, 1L);
@@ -298,9 +270,30 @@ class MeetingRecordServiceTest {
         // then
         assertThat(response.getTranscript().getSegments()).extracting(segment -> segment.getSpeakerName())
                 .containsExactly("탈퇴한 회원", "SPEAKER_2");
-        assertThat(response.getMinutes().getActionItems()).extracting(item -> item.getAssigneeName())
-                .containsExactly("탈퇴한 회원", "김철수");
         assertThat(response.getMinutes().getLastEditor().getName()).isEqualTo("탈퇴한 회원");
+    }
+
+    @Test
+    @DisplayName("초대를 수락한 참석자는 완료된 회의록을 편집할 수 있다")
+    void findMeetingRecord_acceptedViewer() {
+        // given
+        Member member = withId(member("attendee", null, "김철수", MemberStatus.ACTIVE), 2L);
+        MeetingParticipant attendee = withId(
+                participant(meeting, member, ParticipantRole.ATTENDEE, InviteStatus.ACCEPTED), 101L);
+        given(meetingAccessService.findAccessibleMeeting(10L, 2L))
+                .willReturn(new AccessibleMeeting(meeting, List.of(host, attendee), attendee));
+        given(minutesRepository.findByMeetingId(10L))
+                .willReturn(Optional.of(Minutes.create(meeting, MinutesStatus.DONE, minutesDocument(), null)));
+        given(transcriptRepository.findRecordTranscripts(10L)).willReturn(List.of());
+
+        // when
+        MeetingRecordResponseDTO response = meetingRecordService.findMeetingRecord(10L, 2L);
+
+        // then
+        assertThat(response.getViewer().getParticipantId()).isEqualTo(101L);
+        assertThat(response.getViewer().getName()).isEqualTo("김철수");
+        assertThat(response.getViewer().isCanEdit()).isTrue();
+        assertThat(response.getMinutes().getLastEditor()).isNull();
     }
 
     private void givenAccess(List<MeetingParticipant> participants) {

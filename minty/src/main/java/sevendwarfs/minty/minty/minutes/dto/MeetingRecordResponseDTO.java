@@ -1,6 +1,5 @@
 package sevendwarfs.minty.minty.minutes.dto;
 
-import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 import lombok.AllArgsConstructor;
@@ -10,6 +9,7 @@ import sevendwarfs.minty.minty.meeting.entity.MeetingType;
 import sevendwarfs.minty.minty.meeting.entity.ParticipantRole;
 import sevendwarfs.minty.minty.minutes.entity.MinutesStatus;
 import sevendwarfs.minty.minty.transcript.entity.TranscriptStatus;
+import tools.jackson.databind.JsonNode;
 
 @Getter
 @AllArgsConstructor
@@ -18,6 +18,7 @@ public class MeetingRecordResponseDTO {
     private final MeetingDTO meeting;
     private final TranscriptDTO transcript;
     private final MinutesDTO minutes;
+    private final ViewerDTO viewer;
 
     @Getter
     @AllArgsConstructor
@@ -80,9 +81,7 @@ public class MeetingRecordResponseDTO {
     public static class MinutesDTO {
 
         private final MinutesStatus status;
-        private final String summary;
-        private final List<DecisionDTO> decisions;
-        private final List<ActionItemDTO> actionItems;
+        private final JsonNode content;
         private final Integer version;
         private final ParticipantNameDTO lastEditor;
         private final LocalDateTime updatedAt;
@@ -90,23 +89,11 @@ public class MeetingRecordResponseDTO {
 
     @Getter
     @AllArgsConstructor
-    public static class DecisionDTO {
+    public static class ViewerDTO {
 
-        private final Long decisionId;
-        private final String content;
-        private final Integer sortOrder;
-    }
-
-    @Getter
-    @AllArgsConstructor
-    public static class ActionItemDTO {
-
-        private final Long actionItemId;
-        private final String content;
-        private final Long assigneeParticipantId;
-        private final String assigneeName;
-        private final LocalDate dueDate;
-        private final Integer sortOrder;
+        private final Long participantId;
+        private final String name;
+        private final boolean canEdit;
     }
 }
 

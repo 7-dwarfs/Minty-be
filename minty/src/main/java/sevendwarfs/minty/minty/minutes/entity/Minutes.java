@@ -41,8 +41,8 @@ public class Minutes extends BaseTimeEntity {
     @Column(nullable = false, length = 20)
     private MinutesStatus status;
 
-    @Column(columnDefinition = "TEXT")
-    private String summary;
+    @Column(columnDefinition = "MEDIUMTEXT")
+    private String content;
 
     @Version
     @Column(nullable = false, columnDefinition = "INT DEFAULT 0")
@@ -52,14 +52,30 @@ public class Minutes extends BaseTimeEntity {
     @JoinColumn(name = "last_editor_id")
     private MeetingParticipant lastEditor;
 
-    public static Minutes create(Meeting meeting, MinutesStatus status, String summary,
+    public static Minutes create(Meeting meeting, MinutesStatus status, String content,
             MeetingParticipant lastEditor) {
         Minutes entity = new Minutes();
         entity.meeting = meeting;
-        entity.status = status;
-        entity.summary = summary;
+        if (status == MinutesStatus.DONE) {
+            entity.completeGeneration(content);
+        } else {
+            entity.status = status;
+            entity.content = content;
+        }
         entity.lastEditor = lastEditor;
         return entity;
+    }
+
+    public void completeGeneration(String content) {
+        if (content == null || content.isBlank()) {
+            throw new IllegalArgumentException("완료된 회의록에는 문서가 필요합니다.");
+        }
+        this.content = content;
+        this.status = MinutesStatus.DONE;
+    }
+
+    public void failGeneration() {
+        this.status = MinutesStatus.FAILED;
     }
 }
 

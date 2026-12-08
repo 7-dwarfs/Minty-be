@@ -16,25 +16,23 @@ import sevendwarfs.minty.minty.meeting.service.MeetingAccessService.AccessibleMe
 import sevendwarfs.minty.minty.member.entity.Member;
 import sevendwarfs.minty.minty.member.entity.MemberStatus;
 import sevendwarfs.minty.minty.minutes.dto.MeetingRecordResponseDTO;
-import sevendwarfs.minty.minty.minutes.dto.MeetingRecordResponseDTO.ActionItemDTO;
-import sevendwarfs.minty.minty.minutes.dto.MeetingRecordResponseDTO.DecisionDTO;
 import sevendwarfs.minty.minty.minutes.dto.MeetingRecordResponseDTO.MeetingDTO;
 import sevendwarfs.minty.minty.minutes.dto.MeetingRecordResponseDTO.MinutesDTO;
 import sevendwarfs.minty.minty.minutes.dto.MeetingRecordResponseDTO.ParticipantDTO;
 import sevendwarfs.minty.minty.minutes.dto.MeetingRecordResponseDTO.ParticipantNameDTO;
 import sevendwarfs.minty.minty.minutes.dto.MeetingRecordResponseDTO.SegmentDTO;
 import sevendwarfs.minty.minty.minutes.dto.MeetingRecordResponseDTO.TranscriptDTO;
+import sevendwarfs.minty.minty.minutes.dto.MeetingRecordResponseDTO.ViewerDTO;
 import sevendwarfs.minty.minty.minutes.entity.Minutes;
-import sevendwarfs.minty.minty.minutes.entity.MinutesActionItem;
 import sevendwarfs.minty.minty.minutes.entity.MinutesStatus;
-import sevendwarfs.minty.minty.minutes.repository.MinutesActionItemRepository;
-import sevendwarfs.minty.minty.minutes.repository.MinutesDecisionRepository;
 import sevendwarfs.minty.minty.minutes.repository.MinutesRepository;
 import sevendwarfs.minty.minty.transcript.entity.Transcript;
 import sevendwarfs.minty.minty.transcript.entity.TranscriptSegment;
 import sevendwarfs.minty.minty.transcript.entity.TranscriptStatus;
 import sevendwarfs.minty.minty.transcript.repository.TranscriptRepository;
 import sevendwarfs.minty.minty.transcript.repository.TranscriptSegmentRepository;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 @Service
 @RequiredArgsConstructor
@@ -48,8 +46,7 @@ public class MeetingRecordService {
     private final TranscriptRepository transcriptRepository;
     private final TranscriptSegmentRepository transcriptSegmentRepository;
     private final MinutesRepository minutesRepository;
-    private final MinutesDecisionRepository minutesDecisionRepository;
-    private final MinutesActionItemRepository minutesActionItemRepository;
+    private final ObjectMapper objectMapper;
 
     public MeetingRecordResponseDTO findMeetingRecord(Long meetingId, Long loginMemberId) {
         AccessibleMeeting accessibleMeeting = meetingAccessService.findAccessibleMeeting(meetingId, loginMemberId);
@@ -57,11 +54,16 @@ public class MeetingRecordService {
         List<MeetingParticipant> participants = accessibleMeeting.getParticipants();
         Map<Long, MeetingParticipant> participantsById = participants.stream()
                 .collect(Collectors.toMap(MeetingParticipant::getId, Function.identity()));
+        MinutesDTO minutes = findMinutes(meetingId, participantsById);
+        MeetingParticipant viewer = accessibleMeeting.getLoginParticipant();
+        boolean canEdit = canRead(viewer) && viewer.getMember().getStatus() != MemberStatus.WITHDRAWN
+                && minutes.getStatus() == MinutesStatus.DONE;
 
         return new MeetingRecordResponseDTO(
                 toMeetingDTO(meeting, participants),
                 findTranscript(meetingId, participantsById),
-                findMinutes(meetingId, participantsById));
+                minutes,
+                new ViewerDTO(viewer.getId(), displayName(viewer.getMember()), canEdit));
     }
 
     private boolean canRead(MeetingParticipant participant) {
@@ -125,28 +127,13 @@ public class MeetingRecordService {
     private MinutesDTO findMinutes(Long meetingId, Map<Long, MeetingParticipant> participantsById) {
         Minutes minutes = minutesRepository.findByMeetingId(meetingId).orElse(null);
         if (minutes == null || minutes.getStatus() != MinutesStatus.DONE) {
-            return new MinutesDTO(minutes == null ? null : minutes.getStatus(), null, null, null, null, null, null);
+            return new MinutesDTO(minutes == null ? null : minutes.getStatus(), null, null, null, null);
         }
-        List<DecisionDTO> decisions = minutesDecisionRepository
-                .findAllByMinutesIdOrderBySortOrderAscIdAsc(minutes.getId()).stream()
-                .map(decision -> new DecisionDTO(decision.getId(), decision.getContent(), decision.getSortOrder()))
-                .toList();
-        List<ActionItemDTO> actionItems = minutesActionItemRepository
-                .findAllByMinutesIdOrderBySortOrderAscIdAsc(minutes.getId()).stream()
-                .map(item -> toActionItemDTO(item, participantsById))
-                .toList();
         Long editorId = minutes.getLastEditor() == null ? null : minutes.getLastEditor().getId();
         MeetingParticipant editor = participantsById.get(editorId);
-        return new MinutesDTO(minutes.getStatus(), minutes.getSummary(), decisions, actionItems, minutes.getVersion(),
+        JsonNode content = minutes.getContent() == null ? null : objectMapper.readTree(minutes.getContent());
+        return new MinutesDTO(minutes.getStatus(), content, minutes.getVersion(),
                 editor == null ? null : toParticipantNameDTO(editor), minutes.getUpdatedAt());
-    }
-
-    private ActionItemDTO toActionItemDTO(MinutesActionItem item, Map<Long, MeetingParticipant> participantsById) {
-        Long assigneeId = item.getAssignee() == null ? null : item.getAssignee().getId();
-        MeetingParticipant assignee = participantsById.get(assigneeId);
-        String assigneeName = assignee == null ? item.getAssigneeName() : displayName(assignee.getMember());
-        return new ActionItemDTO(item.getId(), item.getContent(), assigneeId, assigneeName,
-                item.getDueDate(), item.getSortOrder());
     }
 
     private ParticipantNameDTO toParticipantNameDTO(MeetingParticipant participant) {

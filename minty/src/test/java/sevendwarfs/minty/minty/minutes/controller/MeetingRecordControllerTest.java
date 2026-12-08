@@ -20,8 +20,10 @@ import sevendwarfs.minty.minty.minutes.dto.MeetingRecordResponseDTO.MinutesDTO;
 import sevendwarfs.minty.minty.minutes.dto.MeetingRecordResponseDTO.ParticipantDTO;
 import sevendwarfs.minty.minty.minutes.dto.MeetingRecordResponseDTO.ParticipantNameDTO;
 import sevendwarfs.minty.minty.minutes.dto.MeetingRecordResponseDTO.TranscriptDTO;
+import sevendwarfs.minty.minty.minutes.dto.MeetingRecordResponseDTO.ViewerDTO;
 import sevendwarfs.minty.minty.minutes.entity.MinutesStatus;
 import sevendwarfs.minty.minty.minutes.service.MeetingRecordService;
+import tools.jackson.databind.json.JsonMapper;
 
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -29,6 +31,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import static sevendwarfs.minty.minty.support.MeetingRecordFixtures.START_AT;
+import static sevendwarfs.minty.minty.support.MeetingRecordFixtures.minutesDocument;
 
 @WebMvcTest(MeetingRecordController.class)
 class MeetingRecordControllerTest {
@@ -47,10 +50,11 @@ class MeetingRecordControllerTest {
         MeetingDTO meeting = new MeetingDTO(10L, "주간 회의", MeetingType.ONLINE, MeetingStatus.ENDED,
                 START_AT, START_AT.plusHours(1), null, null, "진행 상황 공유", host,
                 List.of(new ParticipantDTO(100L, "홍길동", ParticipantRole.HOST, START_AT)));
-        MinutesDTO minutes = new MinutesDTO(MinutesStatus.DONE, "핵심 요약", List.of(), List.of(),
+        MinutesDTO minutes = new MinutesDTO(MinutesStatus.DONE,
+                JsonMapper.builder().build().readTree(minutesDocument()),
                 3, host, START_AT.plusHours(1));
         MeetingRecordResponseDTO response = new MeetingRecordResponseDTO(
-                meeting, new TranscriptDTO(null, null), minutes);
+                meeting, new TranscriptDTO(null, null), minutes, new ViewerDTO(100L, "홍길동", true));
         given(meetingRecordService.findMeetingRecord(10L, 1L)).willReturn(response);
 
         // when & then
@@ -61,7 +65,15 @@ class MeetingRecordControllerTest {
                 .andExpect(jsonPath("$.data.meeting.startAt").value("2026-12-15T14:00:00"))
                 .andExpect(jsonPath("$.data.meeting.participants[0].role").value("HOST"))
                 .andExpect(jsonPath("$.data.minutes.version").isNumber())
-                .andExpect(jsonPath("$.data.minutes.version").value(3));
+                .andExpect(jsonPath("$.data.minutes.version").value(3))
+                .andExpect(jsonPath("$.data.minutes.content").isMap())
+                .andExpect(jsonPath("$.data.minutes.content.type").value("doc"))
+                .andExpect(jsonPath("$.data.minutes.summary").doesNotExist())
+                .andExpect(jsonPath("$.data.minutes.decisions").doesNotExist())
+                .andExpect(jsonPath("$.data.minutes.actionItems").doesNotExist())
+                .andExpect(jsonPath("$.data.viewer.participantId").value(100))
+                .andExpect(jsonPath("$.data.viewer.name").value("홍길동"))
+                .andExpect(jsonPath("$.data.viewer.canEdit").value(true));
     }
 
     @ParameterizedTest

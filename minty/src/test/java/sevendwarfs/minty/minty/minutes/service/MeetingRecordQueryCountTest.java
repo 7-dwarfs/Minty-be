@@ -2,7 +2,6 @@ package sevendwarfs.minty.minty.minutes.service;
 
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.EntityManagerFactory;
-import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.ArrayList;
@@ -24,20 +23,23 @@ import sevendwarfs.minty.minty.meeting.entity.MeetingType;
 import sevendwarfs.minty.minty.meeting.entity.ParticipantRole;
 import sevendwarfs.minty.minty.member.entity.Member;
 import sevendwarfs.minty.minty.member.entity.MemberStatus;
+import sevendwarfs.minty.minty.minutes.document.MinutesDocumentFactory;
 import sevendwarfs.minty.minty.minutes.dto.MeetingRecordResponseDTO;
 import sevendwarfs.minty.minty.minutes.entity.Minutes;
-import sevendwarfs.minty.minty.minutes.entity.MinutesActionItem;
-import sevendwarfs.minty.minty.minutes.entity.MinutesDecision;
+import sevendwarfs.minty.minty.minutes.entity.MinutesRevision;
 import sevendwarfs.minty.minty.minutes.entity.MinutesStatus;
+import sevendwarfs.minty.minty.minutes.entity.RevisionChangeType;
 import sevendwarfs.minty.minty.organization.entity.Organization;
 import sevendwarfs.minty.minty.recording.entity.Recording;
 import sevendwarfs.minty.minty.transcript.entity.Transcript;
 import sevendwarfs.minty.minty.transcript.entity.TranscriptSegment;
 import sevendwarfs.minty.minty.transcript.entity.TranscriptStatus;
+import tools.jackson.databind.json.JsonMapper;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static sevendwarfs.minty.minty.support.MeetingRecordFixtures.START_AT;
 import static sevendwarfs.minty.minty.support.MeetingRecordFixtures.member;
+import static sevendwarfs.minty.minty.support.MeetingRecordFixtures.minutesDocument;
 import static sevendwarfs.minty.minty.support.MeetingRecordFixtures.participant;
 
 @SpringBootTest(properties = "spring.jpa.properties.hibernate.generate_statistics=true")
@@ -55,7 +57,7 @@ class MeetingRecordQueryCountTest {
     private MeetingRecordService meetingRecordService;
 
     @Test
-    @DisplayName("참여자와 발화와 회의록 항목이 2개에서 6개로 늘어도 SQL은 7번이다")
+    @DisplayName("참여자와 발화가 2개에서 6개로 늘어도 SQL은 5번이다")
     void findMeetingRecord_constantQueryCount() {
         // given
         Fixture small = createFixture(2, "small");
@@ -76,7 +78,7 @@ class MeetingRecordQueryCountTest {
         long largeCount = statistics.getPrepareStatementCount();
 
         // then
-        assertThat(smallCount).isEqualTo(7L);
+        assertThat(smallCount).isEqualTo(5L);
         assertThat(largeCount).isEqualTo(smallCount);
         assertRecord(smallResponse, small);
         assertRecord(largeResponse, large);
@@ -107,6 +109,50 @@ class MeetingRecordQueryCountTest {
         assertThat(minutes.getVersion()).isZero();
     }
 
+    @Test
+    @DisplayName("AI 생성과 편집과 되돌리기 기록은 문서 스냅숏과 참여자를 보존한다")
+    void persistRevisionSnapshots() {
+        // given
+        Fixture fixture = createFixture(2, "revisions");
+        Minutes minutes = entityManager.createQuery(
+                        "select m from Minutes m where m.meeting.id = :meetingId", Minutes.class)
+                .setParameter("meetingId", fixture.meetingId()).getSingleResult();
+        MeetingParticipant editor = entityManager.createQuery(
+                        "select p from MeetingParticipant p where p.meeting.id = :meetingId and p.role = :role",
+                        MeetingParticipant.class)
+                .setParameter("meetingId", fixture.meetingId())
+                .setParameter("role", ParticipantRole.HOST).getSingleResult();
+        String original = minutes.getContent();
+        String edited = new MinutesDocumentFactory(JsonMapper.builder().build())
+                .create("수정한 요약", List.of(), List.of());
+        MinutesRevision ai = persist(MinutesRevision.aiGenerated(minutes, original));
+
+        // when
+        MinutesRevision edit = persist(MinutesRevision.edit(minutes, 2, edited, editor));
+        MinutesRevision restore = persist(MinutesRevision.restore(minutes, 3, original, editor, 1));
+        entityManager.flush();
+        entityManager.clear();
+        MinutesRevision storedAi = entityManager.find(MinutesRevision.class, ai.getId());
+        MinutesRevision storedEdit = entityManager.find(MinutesRevision.class, edit.getId());
+        MinutesRevision storedRestore = entityManager.find(MinutesRevision.class, restore.getId());
+
+        // then
+        assertThat(storedAi.getRevisionNo()).isEqualTo(1);
+        assertThat(storedAi.getChangeType()).isEqualTo(RevisionChangeType.AI_GENERATED);
+        assertThat(storedAi.getEditor()).isNull();
+        assertThat(storedAi.getContent()).isEqualTo(original);
+        assertThat(storedAi.getRestoredFromRevisionNo()).isNull();
+        assertThat(storedEdit.getRevisionNo()).isEqualTo(2);
+        assertThat(storedEdit.getChangeType()).isEqualTo(RevisionChangeType.EDIT);
+        assertThat(storedEdit.getEditor().getId()).isEqualTo(editor.getId());
+        assertThat(storedEdit.getContent()).isEqualTo(edited);
+        assertThat(storedRestore.getChangeType()).isEqualTo(RevisionChangeType.RESTORE);
+        assertThat(storedRestore.getRestoredFromRevisionNo()).isEqualTo(1);
+        assertThat(storedRestore.getContent()).isEqualTo(original);
+        assertThat(storedRestore.getCreatedAt()).isNotNull();
+        assertThat(storedRestore.getUpdatedAt()).isNotNull();
+    }
+
     private Fixture createFixture(int count, String code) {
         Organization organization = persist(Organization.create("예시 소속 " + code, code + ".example.com"));
         MeetingRoom room = persist(MeetingRoom.create(organization, "사내 회의실", 10));
@@ -132,13 +178,8 @@ class MeetingRecordQueryCountTest {
                         index * 1000, (index + 1) * 1000, "진행 상황 공유"));
             }
         }
-        Minutes minutes = persist(Minutes.create(meeting, MinutesStatus.DONE, "핵심 요약",
+        persist(Minutes.create(meeting, MinutesStatus.DONE, minutesDocument(),
                 participants.get(count - 1)));
-        for (int index = count - 1; index >= 0; index--) {
-            persist(MinutesDecision.create(minutes, "결정 사항 " + index, index));
-            persist(MinutesActionItem.create(minutes, "실행 과제 " + index, participants.get(index), "AI 이름",
-                    LocalDate.of(2026, 12, 20), index));
-        }
         return new Fixture(meeting.getId(), hostMember.getId(), count, recordingIds);
     }
 
@@ -159,14 +200,13 @@ class MeetingRecordQueryCountTest {
         }
         assertThat(response.getTranscript().getSegments()).extracting(segment -> segment.getStartMs())
                 .containsExactlyElementsOf(expectedOrder);
-        assertThat(response.getMinutes().getDecisions()).hasSize(fixture.count());
-        assertThat(response.getMinutes().getActionItems()).hasSize(fixture.count());
-        assertThat(response.getMinutes().getDecisions()).extracting(decision -> decision.getSortOrder())
-                .isSorted();
-        assertThat(response.getMinutes().getActionItems()).extracting(item -> item.getSortOrder()).isSorted();
+        assertThat(response.getMinutes().getContent().isObject()).isTrue();
+        assertThat(response.getMinutes().getContent().path("type").asString()).isEqualTo("doc");
         assertThat(response.getMinutes().getLastEditor().getName()).isEqualTo("김철수");
         assertThat(response.getMinutes().getUpdatedAt()).isNotNull();
         assertThat(response.getMinutes().getVersion()).isZero();
+        assertThat(response.getViewer().getName()).isEqualTo("홍길동");
+        assertThat(response.getViewer().isCanEdit()).isTrue();
     }
 
     private <T> T persist(T entity) {
