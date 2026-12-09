@@ -177,7 +177,7 @@ class MeetingRecordQueryCountTest {
                         index * 1000, (index + 1) * 1000, "진행 상황 공유"));
             }
         }
-        persist(Minutes.create(meeting, MinutesStatus.DONE, minutesDocument(),
+        persist(Minutes.create(meeting, MinutesStatus.COMPLETED, minutesDocument(),
                 participants.get(count - 1)));
         return new Fixture(meeting.getId(), hostMember.getId(), count, recordingIds);
     }

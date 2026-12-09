@@ -49,7 +49,7 @@ class MeetingRecordControllerTest {
         MeetingDTO meeting = new MeetingDTO(10L, "주간 회의", MeetingStatus.ENDED,
                 START_AT, START_AT.plusHours(1), null, null, "진행 상황 공유", host,
                 List.of(new ParticipantDTO(100L, "홍길동", ParticipantRole.HOST, START_AT)));
-        MinutesDTO minutes = new MinutesDTO(MinutesStatus.DONE,
+        MinutesDTO minutes = new MinutesDTO(MinutesStatus.COMPLETED,
                 JsonMapper.builder().build().readTree(minutesDocument()),
                 3, host, START_AT.plusHours(1));
         MeetingRecordResponseDTO response = new MeetingRecordResponseDTO(

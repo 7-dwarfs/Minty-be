@@ -85,7 +85,7 @@ class MeetingRecordServiceTest {
         Transcript transcript = withId(Transcript.create(recording, TranscriptStatus.DONE), 30L);
         TranscriptSegment segment = withId(
                 TranscriptSegment.create(transcript, host, "SPEAKER_1", 0, 1000, "진행 상황 공유"), 40L);
-        Minutes minutes = withId(Minutes.create(meeting, MinutesStatus.DONE, minutesDocument(), host), 50L);
+        Minutes minutes = withId(Minutes.create(meeting, MinutesStatus.COMPLETED, minutesDocument(), host), 50L);
         given(transcriptRepository.findRecordTranscripts(10L)).willReturn(List.of(transcript));
         given(transcriptSegmentRepository.findRecordSegments(List.of(30L))).willReturn(List.of(segment));
         given(minutesRepository.findByMeetingId(10L)).willReturn(Optional.of(minutes));
@@ -115,7 +115,7 @@ class MeetingRecordServiceTest {
         assertThat(response.getMinutes().getContent().path("type").asString()).isEqualTo("doc");
         assertThat(response.getMinutes().getContent())
                 .isEqualTo(JsonMapper.builder().build().readTree(minutesDocument()));
-        assertThat(response.getMinutes().getStatus()).isEqualTo(MinutesStatus.DONE);
+        assertThat(response.getMinutes().getStatus()).isEqualTo(MinutesStatus.COMPLETED);
         assertThat(response.getMinutes().getVersion()).isZero();
         assertThat(response.getMinutes().getLastEditor().getName()).isEqualTo("홍길동");
         assertThat(response.getViewer().getParticipantId()).isEqualTo(100L);
@@ -138,7 +138,7 @@ class MeetingRecordServiceTest {
     }
 
     @ParameterizedTest
-    @EnumSource(value = MinutesStatus.class, names = {"GENERATING", "FAILED"})
+    @EnumSource(value = MinutesStatus.class, names = {"PENDING", "PROCESSING", "FAILED"})
     @DisplayName("회의록이 완료되지 않았으면 상태 외의 필드는 모두 null이다")
     void findMeetingRecord_minutesNotDone(MinutesStatus status) {
         // given
@@ -261,7 +261,7 @@ class MeetingRecordServiceTest {
         given(transcriptSegmentRepository.findRecordSegments(List.of(30L))).willReturn(List.of(
                 withId(TranscriptSegment.create(transcript, attendee, "SPEAKER_1", 0, 1000, "발화"), 40L),
                 withId(TranscriptSegment.create(transcript, null, "SPEAKER_2", 1000, 2000, "발화"), 41L)));
-        Minutes minutes = withId(Minutes.create(meeting, MinutesStatus.DONE, minutesDocument(), attendee), 50L);
+        Minutes minutes = withId(Minutes.create(meeting, MinutesStatus.COMPLETED, minutesDocument(), attendee), 50L);
         given(minutesRepository.findByMeetingId(10L)).willReturn(Optional.of(minutes));
 
         // when
@@ -283,7 +283,7 @@ class MeetingRecordServiceTest {
         given(meetingAccessService.findAccessibleMeeting(10L, 2L))
                 .willReturn(new AccessibleMeeting(meeting, List.of(host, attendee), attendee));
         given(minutesRepository.findByMeetingId(10L))
-                .willReturn(Optional.of(Minutes.create(meeting, MinutesStatus.DONE, minutesDocument(), null)));
+                .willReturn(Optional.of(Minutes.create(meeting, MinutesStatus.COMPLETED, minutesDocument(), null)));
         given(transcriptRepository.findRecordTranscripts(10L)).willReturn(List.of());
 
         // when

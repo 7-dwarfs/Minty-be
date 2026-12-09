@@ -24,7 +24,7 @@ class MinutesRevisionTest {
     @DisplayName("사용자가 만든 편집과 되돌리기 기록은 수정자가 필수다")
     void create_editorRequired(RevisionChangeType changeType) {
         // given
-        Minutes minutes = Minutes.create(null, MinutesStatus.DONE, minutesDocument(), null);
+        Minutes minutes = Minutes.create(null, MinutesStatus.COMPLETED, minutesDocument(), null);
 
         // when & then
         assertThatIllegalArgumentException().isThrownBy(() -> {
@@ -43,7 +43,7 @@ class MinutesRevisionTest {
         Member member = member("host", "홍길동", null, MemberStatus.ACTIVE);
         Meeting meeting = meeting(member, "revision-test");
         MeetingParticipant editor = participant(meeting, member, ParticipantRole.HOST, InviteStatus.ACCEPTED);
-        Minutes minutes = Minutes.create(meeting, MinutesStatus.DONE, minutesDocument(), editor);
+        Minutes minutes = Minutes.create(meeting, MinutesStatus.COMPLETED, minutesDocument(), editor);
 
         // when & then
         assertThatIllegalArgumentException()

@@ -57,7 +57,7 @@ public class MeetingRecordService {
         MinutesDTO minutes = findMinutes(meetingId, participantsById);
         MeetingParticipant viewer = accessibleMeeting.getLoginParticipant();
         boolean canEdit = canRead(viewer) && viewer.getMember().getStatus() != MemberStatus.WITHDRAWN
-                && minutes.getStatus() == MinutesStatus.DONE;
+                && minutes.getStatus() == MinutesStatus.COMPLETED;
 
         return new MeetingRecordResponseDTO(
                 toMeetingDTO(meeting, participants),
@@ -126,7 +126,7 @@ public class MeetingRecordService {
 
     private MinutesDTO findMinutes(Long meetingId, Map<Long, MeetingParticipant> participantsById) {
         Minutes minutes = minutesRepository.findByMeetingId(meetingId).orElse(null);
-        if (minutes == null || minutes.getStatus() != MinutesStatus.DONE) {
+        if (minutes == null || minutes.getStatus() != MinutesStatus.COMPLETED) {
             return new MinutesDTO(minutes == null ? null : minutes.getStatus(), null, null, null, null);
         }
         Long editorId = minutes.getLastEditor() == null ? null : minutes.getLastEditor().getId();

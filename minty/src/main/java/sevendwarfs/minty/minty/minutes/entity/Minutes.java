@@ -56,7 +56,7 @@ public class Minutes extends BaseTimeEntity {
             MeetingParticipant lastEditor) {
         Minutes entity = new Minutes();
         entity.meeting = meeting;
-        if (status == MinutesStatus.DONE) {
+        if (status == MinutesStatus.COMPLETED) {
             entity.completeGeneration(content);
         } else {
             entity.status = status;
@@ -71,7 +71,7 @@ public class Minutes extends BaseTimeEntity {
             throw new IllegalArgumentException("완료된 회의록에는 문서가 필요합니다.");
         }
         this.content = content;
-        this.status = MinutesStatus.DONE;
+        this.status = MinutesStatus.COMPLETED;
     }
 
     public void failGeneration() {
