@@ -14,8 +14,7 @@ import sevendwarfs.minty.minty.common.entity.BaseTimeEntity;
 
 @Entity
 @Table(name = "organizations", uniqueConstraints = {
-        @UniqueConstraint(name = "uk_organizations_name", columnNames = "name"),
-        @UniqueConstraint(name = "uk_organizations_email_domain", columnNames = "email_domain")
+        @UniqueConstraint(name = "uk_organizations_name", columnNames = "name")
 })
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
@@ -28,14 +27,9 @@ public class Organization extends BaseTimeEntity {
     @Column(nullable = false, length = 100)
     private String name;
 
-    @Column(nullable = false, length = 100)
-    private String emailDomain;
-
-    public static Organization create(String name, String emailDomain) {
+    public static Organization create(String name) {
         Organization entity = new Organization();
         entity.name = name;
-        entity.emailDomain = emailDomain;
         return entity;
     }
 }
-

@@ -1,5 +1,6 @@
 package sevendwarfs.minty.minty.meeting.entity;
 
+import jakarta.persistence.CheckConstraint;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -12,7 +13,6 @@ import jakarta.persistence.Index;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
-import jakarta.persistence.UniqueConstraint;
 import java.time.LocalDateTime;
 import lombok.AccessLevel;
 import lombok.Getter;
@@ -21,11 +21,15 @@ import sevendwarfs.minty.minty.common.entity.BaseTimeEntity;
 import sevendwarfs.minty.minty.member.entity.Member;
 
 @Entity
-@Table(name = "meetings", uniqueConstraints = {
-        @UniqueConstraint(name = "uk_meetings_room_code", columnNames = "room_code")
-}, indexes = {
+@Table(name = "meetings", indexes = {
         @Index(name = "idx_meetings_room_start", columnList = "meeting_room_id, start_at"),
         @Index(name = "idx_meetings_host_start", columnList = "host_id, start_at")
+}, check = {
+        @CheckConstraint(name = "ck_meetings_place",
+                constraint = "(meeting_room_id IS NULL) <> (location IS NULL)"
+                        + " AND (location IS NULL OR CHAR_LENGTH(TRIM(location)) > 0)"),
+        @CheckConstraint(name = "ck_meetings_max_participants", constraint = "max_participants > 0"),
+        @CheckConstraint(name = "ck_meetings_time", constraint = "end_at > start_at")
 })
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
@@ -43,18 +47,14 @@ public class Meeting extends BaseTimeEntity {
     @JoinColumn(name = "meeting_room_id")
     private MeetingRoom meetingRoom;
 
-    @Enumerated(EnumType.STRING)
-    @Column(nullable = false, length = 20)
-    private MeetingType meetingType;
-
     @Column(nullable = false, length = 100)
     private String title;
 
-    @Column(nullable = false, length = 50)
-    private String roomCode;
-
     @Column(length = 255)
     private String location;
+
+    @Column(nullable = false)
+    private Integer maxParticipants;
 
     @Column(nullable = false)
     private LocalDateTime startAt;
@@ -69,16 +69,24 @@ public class Meeting extends BaseTimeEntity {
     @Column(nullable = false, length = 20)
     private MeetingStatus status;
 
-    public static Meeting create(Member host, MeetingRoom meetingRoom, MeetingType meetingType, String title,
-            String roomCode, String location, LocalDateTime startAt, LocalDateTime endAt, String agenda,
+    public static Meeting create(Member host, MeetingRoom meetingRoom, String title, String location,
+            Integer maxParticipants, LocalDateTime startAt, LocalDateTime endAt, String agenda,
             MeetingStatus status) {
+        if ((meetingRoom == null) == (location == null) || (location != null && location.isBlank())) {
+            throw new IllegalArgumentException("사내 회의실과 외부 장소 중 하나만 필요합니다.");
+        }
+        if (maxParticipants == null || maxParticipants < 1) {
+            throw new IllegalArgumentException("최대 참여 인원은 1명 이상이어야 합니다.");
+        }
+        if (startAt == null || endAt == null || !endAt.isAfter(startAt)) {
+            throw new IllegalArgumentException("종료 시각은 시작 시각보다 뒤여야 합니다.");
+        }
         Meeting entity = new Meeting();
         entity.host = host;
         entity.meetingRoom = meetingRoom;
-        entity.meetingType = meetingType;
         entity.title = title;
-        entity.roomCode = roomCode;
         entity.location = location;
+        entity.maxParticipants = maxParticipants;
         entity.startAt = startAt;
         entity.endAt = endAt;
         entity.agenda = agenda;
@@ -86,4 +94,3 @@ public class Meeting extends BaseTimeEntity {
         return entity;
     }
 }
-

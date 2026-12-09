@@ -11,7 +11,6 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import sevendwarfs.minty.minty.common.error.BusinessException;
 import sevendwarfs.minty.minty.meeting.entity.MeetingStatus;
-import sevendwarfs.minty.minty.meeting.entity.MeetingType;
 import sevendwarfs.minty.minty.meeting.entity.ParticipantRole;
 import sevendwarfs.minty.minty.meeting.error.MeetingErrorCode;
 import sevendwarfs.minty.minty.minutes.dto.MeetingRecordResponseDTO;
@@ -47,7 +46,7 @@ class MeetingRecordControllerTest {
     void findMeetingRecord_success() throws Exception {
         // given
         ParticipantNameDTO host = new ParticipantNameDTO(100L, "홍길동");
-        MeetingDTO meeting = new MeetingDTO(10L, "주간 회의", MeetingType.ONLINE, MeetingStatus.ENDED,
+        MeetingDTO meeting = new MeetingDTO(10L, "주간 회의", MeetingStatus.ENDED,
                 START_AT, START_AT.plusHours(1), null, null, "진행 상황 공유", host,
                 List.of(new ParticipantDTO(100L, "홍길동", ParticipantRole.HOST, START_AT)));
         MinutesDTO minutes = new MinutesDTO(MinutesStatus.DONE,

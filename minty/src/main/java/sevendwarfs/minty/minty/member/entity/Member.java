@@ -18,6 +18,7 @@ import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import sevendwarfs.minty.minty.common.entity.BaseTimeEntity;
+import sevendwarfs.minty.minty.organization.entity.Department;
 import sevendwarfs.minty.minty.organization.entity.Organization;
 
 @Entity
@@ -58,11 +59,9 @@ public class Member extends BaseTimeEntity {
     @JoinColumn(name = "organization_id")
     private Organization organization;
 
-    @Column
-    private LocalDateTime organizationVerifiedAt;
-
-    @Column(length = 50)
-    private String department;
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "department_id")
+    private Department department;
 
     @Column(length = 50)
     private String jobTitle;

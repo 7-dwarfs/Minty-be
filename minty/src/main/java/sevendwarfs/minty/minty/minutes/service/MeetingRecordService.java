@@ -81,7 +81,7 @@ public class MeetingRecordService {
                 .filter(this::canRead)
                 .map(p -> new ParticipantDTO(p.getId(), displayName(p.getMember()), p.getRole(), p.getJoinedAt()))
                 .toList();
-        return new MeetingDTO(meeting.getId(), meeting.getTitle(), meeting.getMeetingType(), meeting.getStatus(),
+        return new MeetingDTO(meeting.getId(), meeting.getTitle(), meeting.getStatus(),
                 meeting.getStartAt(), meeting.getEndAt(),
                 meeting.getMeetingRoom() == null ? null : meeting.getMeetingRoom().getName(),
                 meeting.getLocation(), meeting.getAgenda(), host, participantDTOs);

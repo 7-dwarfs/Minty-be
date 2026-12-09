@@ -8,7 +8,6 @@ import sevendwarfs.minty.minty.meeting.entity.InviteStatus;
 import sevendwarfs.minty.minty.meeting.entity.Meeting;
 import sevendwarfs.minty.minty.meeting.entity.MeetingParticipant;
 import sevendwarfs.minty.minty.meeting.entity.MeetingStatus;
-import sevendwarfs.minty.minty.meeting.entity.MeetingType;
 import sevendwarfs.minty.minty.meeting.entity.ParticipantRole;
 import sevendwarfs.minty.minty.member.entity.AuthProvider;
 import sevendwarfs.minty.minty.member.entity.Member;
@@ -30,8 +29,8 @@ public final class MeetingRecordFixtures {
         return Member.create(AuthProvider.GOOGLE, providerId, name, nickname, status);
     }
 
-    public static Meeting meeting(Member host, String roomCode) {
-        return Meeting.create(host, null, MeetingType.ONLINE, "주간 회의", roomCode, null,
+    public static Meeting meeting(Member host, String location) {
+        return Meeting.create(host, null, "주간 회의", location, 10,
                 START_AT, START_AT.plusHours(1), "진행 상황 공유", MeetingStatus.ENDED);
     }
 

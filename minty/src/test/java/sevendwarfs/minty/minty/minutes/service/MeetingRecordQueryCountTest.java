@@ -19,7 +19,6 @@ import sevendwarfs.minty.minty.meeting.entity.Meeting;
 import sevendwarfs.minty.minty.meeting.entity.MeetingParticipant;
 import sevendwarfs.minty.minty.meeting.entity.MeetingRoom;
 import sevendwarfs.minty.minty.meeting.entity.MeetingStatus;
-import sevendwarfs.minty.minty.meeting.entity.MeetingType;
 import sevendwarfs.minty.minty.meeting.entity.ParticipantRole;
 import sevendwarfs.minty.minty.member.entity.Member;
 import sevendwarfs.minty.minty.member.entity.MemberStatus;
@@ -154,11 +153,11 @@ class MeetingRecordQueryCountTest {
     }
 
     private Fixture createFixture(int count, String code) {
-        Organization organization = persist(Organization.create("예시 소속 " + code, code + ".example.com"));
+        Organization organization = persist(Organization.create("예시 소속 " + code));
         MeetingRoom room = persist(MeetingRoom.create(organization, "사내 회의실", 10));
         Member hostMember = persist(member(code + "-host", "홍길동", null, MemberStatus.ACTIVE));
-        Meeting meeting = persist(Meeting.create(hostMember, room, MeetingType.OFFLINE, "주간 회의", code,
-                "4층", START_AT, START_AT.plusHours(1), "진행 상황 공유", MeetingStatus.ENDED));
+        Meeting meeting = persist(Meeting.create(hostMember, room, "주간 회의", null, 10,
+                START_AT, START_AT.plusHours(1), "진행 상황 공유", MeetingStatus.ENDED));
         MeetingParticipant host = persist(
                 participant(meeting, hostMember, ParticipantRole.HOST, InviteStatus.ACCEPTED));
         List<MeetingParticipant> participants = new ArrayList<>();
@@ -185,7 +184,7 @@ class MeetingRecordQueryCountTest {
 
     private void assertRecord(MeetingRecordResponseDTO response, Fixture fixture) {
         assertThat(response.getMeeting().getRoomName()).isEqualTo("사내 회의실");
-        assertThat(response.getMeeting().getMeetingType()).isEqualTo(MeetingType.OFFLINE);
+        assertThat(response.getMeeting().getLocation()).isNull();
         assertThat(response.getMeeting().getParticipants()).hasSize(fixture.count());
         assertThat(response.getTranscript().getStatus()).isEqualTo(TranscriptStatus.DONE);
         assertThat(response.getTranscript().getSegments()).hasSize(fixture.count() * 2);

@@ -5,7 +5,6 @@ import java.util.List;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
 import sevendwarfs.minty.minty.meeting.entity.MeetingStatus;
-import sevendwarfs.minty.minty.meeting.entity.MeetingType;
 import sevendwarfs.minty.minty.meeting.entity.ParticipantRole;
 import sevendwarfs.minty.minty.minutes.entity.MinutesStatus;
 import sevendwarfs.minty.minty.transcript.entity.TranscriptStatus;
@@ -26,7 +25,6 @@ public class MeetingRecordResponseDTO {
 
         private final Long meetingId;
         private final String title;
-        private final MeetingType meetingType;
         private final MeetingStatus status;
         private final LocalDateTime startAt;
         private final LocalDateTime endAt;
