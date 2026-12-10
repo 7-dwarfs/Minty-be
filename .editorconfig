@@ -1,0 +1,32 @@
+# Minty-be 편집기 공통 설정 (초안)
+# IntelliJ IDEA와 VS Code(EditorConfig 확장)가 이 파일을 읽어, 파일을 저장할 때 형식을 맞춥니다.
+# 설정마다의 이유와 코드 작성 규칙: docs/CODE_CONVENTION.md
+
+root = true
+
+# 모든 파일: UTF-8, LF 줄바꿈, 파일 끝 빈 줄, 줄 끝 공백 제거, 공백 4칸 들여쓰기
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+trim_trailing_whitespace = true
+indent_style = space
+indent_size = 4
+
+# Java: 한 줄 120자, import에 *를 쓰지 않음 (ij_ 설정은 IntelliJ만 읽습니다)
+[*.java]
+max_line_length = 120
+ij_java_class_count_to_use_import_on_demand = 999
+ij_java_names_count_to_use_import_on_demand = 999
+
+# YAML·JSON: 2칸 들여쓰기 (Spring 설정 파일과 API 예시)
+[*.{yml,yaml,json}]
+indent_size = 2
+
+# Markdown: 줄 끝 공백 두 칸이 줄바꿈이라 지우지 않음
+[*.md]
+trim_trailing_whitespace = false
+
+# Windows 배치 파일: minty/.gitattributes와 같게 CRLF
+[*.bat]
+end_of_line = crlf

@@ -94,6 +94,7 @@ minty/
 
 - 문서 공부와 조사를 포함한 모든 작업은 이슈를 먼저 등록한 뒤 시작합니다. 기준은 노션의 기능명세서와 WBS입니다.
 - 작업은 상위 작업(기능 ID) / 하위 작업(WBS) / 세부 작업(이슈 번호) 3단계입니다. 이슈 제목은 `[기능 ID] 상위 작업 / 하위 작업`이고, 하위 작업을 이슈 여러 개로 나누면 `/ 세부 작업`을 붙입니다.
+- 코드 작성 규칙은 [`docs/CODE_CONVENTION.md`](docs/CODE_CONVENTION.md)에 있고, 들여쓰기·줄바꿈은 루트의 `.editorconfig`가 맞춥니다.
 - AI 에이전트(Codex, Claude Code, Gemini CLI)는 [`AGENTS.md`](AGENTS.md)의 지침과 `.agents/skills/`의 스킬을 따릅니다. 스킬을 고치면 `java scripts/SyncAgentSkills.java`로 Claude Code용 복사본을 맞춥니다.
 - 작업을 시작할 때마다 최신 `main`을 먼저 pull합니다. `main`에서는 직접 작업하지 않습니다.
 - 브랜치는 `타입/이슈번호-기능ID-영문이름`입니다. 예: `feat/5-F-001-001-signup-api`
