@@ -41,7 +41,6 @@ public final class MeetingRecordFixtures {
         return minutesDocument("핵심 요약");
     }
 
-    // TipTap 문서 JSON을 직접 만든다.
     public static String minutesDocument(String text) {
         return "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\","
                 + "\"content\":[{\"type\":\"text\",\"text\":\"" + text + "\"}]}]}";
