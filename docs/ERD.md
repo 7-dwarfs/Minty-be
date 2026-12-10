@@ -10,7 +10,8 @@
 > 12월 9일 변경 4: F-004-005(회의록 수정) 규칙에 따라 회의록 배포(`minutes.published_at`·`published_by_id`)와 기록 전 수정(`minutes.unrecorded_since`)을 더했습니다. 수정 기록은 저장할 때마다가 아니라 편집을 마칠 때 남깁니다([3절](#회의록-minutes-minutes_revisions-minutes_comments--ai-회의록-열람수정-화면)).
 > 12월 10일 변경: 팀 Figma 최종본(12월 10일 아침)을 기준으로 외부 장소 상세 안내(`location_detail`)와 일정 색(`event_color`)을 더했습니다([3절](#회의와-장소-meetings-meeting_rooms-organizations--회의-예약회의-일정-및-목록-화면)). 회의록 실패 시각(`failed_at`)을 더했습니다([3절](#회의록-minutes-minutes_revisions-minutes_comments--ai-회의록-열람수정-화면)). 알림에 회의록 수정·배포 유형과 보낸 회원(`actor_id`)을 더하고 시작 15분 전 알림은 뺐습니다([3절](#알림-notifications--회의-일정-및-목록-화면의-회의-알림)). 생일은 프로필 필수에서 선택으로 바꿨습니다([3절](#회원-members--로그인프로필-입력-화면)). 지도 정보 승격과 남은 화면 차이는 [6절](#6-정해야-할-것)에서 정합니다.
 > 12월 10일 변경 2: 팀 Figma 최종본(12월 10일 오후)과 팀 결정을 반영했습니다. AI 한줄 요약(`minutes.one_line_summary`)과 프로필 사진 표시 설정(`members.show_profile_image`)을 더했고, 프로필 사진은 파일을 저장하지 않고 OAuth 제공자가 준 사진 주소만 저장합니다. 로그인 제공자에서 GOOGLE을 뺐습니다. 회의록 수정 알림(`MINUTES_UPDATED`)은 보내지 않기로 해 뺐고 다른 알림은 그대로입니다. 최종 화면에 의견 해결 표시가 없어 의견의 해결 컬럼(`status`·`resolved_by_id`·`resolved_at`)을 뺐습니다([3절](#회의록-minutes-minutes_revisions-minutes_comments--ai-회의록-열람수정-화면)).
-> 12월 10일 변경 3: 회의에서는 물리적인 공간에서 호스트만 발언하고, 다른 사람이 나와 발표를 이어가도 사람을 나누어 받아쓰지 않습니다. 그래서 회의 내용은 음성을 텍스트로 바꾸는 것(STT)까지만 MVP로 두고, 발화의 화자 컬럼(`transcript_segments.speaker_label`·`speaker_id`)과 참여자로 가는 외래 키를 뺐습니다. 화자 구분은 고도화 기능으로, 회색 테이블(`transcript_segment_speakers`)에 구조만 두고 관계는 연결하지 않았습니다([3절](#녹음과-회의-내용-recordings--transcripts--transcript_segments--실시간-회의실ai-회의록-화면)).
+> 12월 10일 변경 3: 회의에서는 물리적인 공간에서 호스트만 발언하고, 다른 사람이 나와 발표를 이어가도 사람을 나누어 받아쓰지 않습니다. 그래서 회의 내용은 음성을 텍스트로 바꾸는 것(STT)까지만 MVP로 두고, 발화의 화자 컬럼(`transcript_segments.speaker_label`·`speaker_id`)과 참여자로 가는 외래 키를 뺐습니다. 화자 구분은 고도화 기능으로, 회색 테이블(`transcript_segment_speakers`)로 옮겼습니다([3절](#녹음과-회의-내용-recordings--transcripts--transcript_segments--실시간-회의실ai-회의록-화면)).
+> 12월 10일 변경 4: 프로필 사진은 OAuth 제공자에서 가져오는 방식만 두기로 해 사진 표시 설정(`members.show_profile_image`)을 뺐습니다. 회색은 고도화(다음 단계) 기능을 색으로만 구분하고 관계(외래 키)는 다른 테이블처럼 그려 두기로 해, `transcript_segment_speakers`도 발화(`transcript_segments`)와 참여자(`meeting_participants`)에 연결했습니다([5절](#5-ddl)).
 > 팀 검토는 이슈 [#16](https://github.com/7-dwarfs/Minty-be/issues/16)에서 하고, 확정한 뒤 이 문서와 ERDCloud를 함께 고칩니다.
 > ERDCloud: <https://www.erdcloud.com/d/7cuTng5TR7pFh6Zmp> (팀원만 열 수 있습니다). ERDCloud의 메모는 배치 설명을 빼고 모두 이 문서에도 있습니다(테이블 위치는 ERDCloud에서 봅니다). "히스토리" 메모는 이 머리말, "[색상과 배치 안내]"는 [1절](#1-테이블-목록), "[공통 규칙]"은 [4절](#4-공통-규칙), 나머지 메모는 [3절 설계 이유](#3-설계-이유)의 같은 이름 항목입니다.
 
@@ -30,7 +31,7 @@ ERDCloud에서는 테이블 색을 WBS 도메인(이슈 라벨과 같음)으로 
 
 | 테이블 | 내용 | 관련 기능 | 근거 화면 |
 |---|---|---|---|
-| `members` | 회원(사람의 첫 번째 겹). 소셜 로그인 정보, 프로필(사진 주소·사진 표시 설정 포함), 소속·부서, 탈퇴 상태 | F-001-001 회원 가입, F-001-002 프로필 생성, F-001-005 회원 탈퇴, F-001-006 프로필 편집 | 로그인, 프로필 입력 |
+| `members` | 회원(사람의 첫 번째 겹). 소셜 로그인 정보, 프로필(OAuth 사진 주소 포함), 소속·부서, 탈퇴 상태 | F-001-001 회원 가입, F-001-002 프로필 생성, F-001-005 회원 탈퇴, F-001-006 프로필 편집 | 로그인, 프로필 입력 |
 | `refresh_tokens` | Refresh Token. 로그아웃·탈퇴 때 무효화 | F-001-003 로그인, F-001-004 로그아웃, F-001-005 회원 탈퇴 | 로그인 |
 | `organizations` | 소속(장소의 첫 번째 겹). 회사·기관 이름 | F-001-002 프로필 생성, F-001-006 프로필 편집, F-002-001 예약 기능 | 프로필 입력, 회의 예약 |
 | `departments` | 소속의 부서 목록. 이름, 표시 순서 | F-001-002 프로필 생성, F-001-006 프로필 편집 | 프로필 입력 |
@@ -48,14 +49,14 @@ ERDCloud에서는 테이블 색을 WBS 도메인(이슈 라벨과 같음)으로 
 
 테이블이 없는 기능: F-003-001 표출 기능(호스트가 공유한 화면을 같은 방의 참여자가 각자 기기로 봄), F-003-003 영상 송출(WebRTC 방·세션은 서버 메모리에서 관리한다고 가정, 방 이름은 서버가 회의 ID로 정함), F-004-004 외부 파일 추출(저장된 회의록으로 PDF 생성).
 
-회색 "다음 단계" 테이블은 첫 단계에 만들지 않습니다. 고도화 때 쓰려고 구조만 그렸습니다([3절](#소속-관리와-지도-정보-다음-단계--회색-테이블), 화자 구분은 [3절 녹음과 회의 내용](#녹음과-회의-내용-recordings--transcripts--transcript_segments--실시간-회의실ai-회의록-화면)).
+회색 "다음 단계" 테이블은 첫 단계에 만들지 않습니다. 고도화 때 쓸 구조와 관계(외래 키)를 그려 두었고, 색으로만 구분합니다([3절](#소속-관리와-지도-정보-다음-단계--회색-테이블), 화자 구분은 [3절 녹음과 회의 내용](#녹음과-회의-내용-recordings--transcripts--transcript_segments--실시간-회의실ai-회의록-화면)).
 
 | 테이블 | 내용 | 쓰는 때 |
 |---|---|---|
 | `organization_join_requests` | 소속 가입 요청. 대기·승인·거절·취소, 처리한 관리자 | 소속 관리자가 가입을 승인할 때 |
 | `organization_admins` | 소속 관리자 | 소속 관리자 화면을 만들 때 |
 | `meeting_locations` | 외부 장소의 지도 정보. 주소, 좌표, 지도 서비스의 장소 ID | 외부 장소에 지도를 보여 줄 때 |
-| `transcript_segment_speakers` | 발화의 화자. 화자 분리 결과, 확인된 참여자. 관계는 연결하지 않음 | 화자 구분을 고도화할 때 |
+| `transcript_segment_speakers` | 발화의 화자. 화자 분리 결과, 확인된 참여자 | 화자 구분을 고도화할 때 |
 
 ---
 
@@ -114,7 +115,6 @@ erDiagram
         varchar nickname "선택"
         varchar job_title "선택"
         varchar profile_image_url "OAuth 사진 주소"
-        boolean show_profile_image "사진 표시 (기본은 이름)"
         boolean profile_completed
         varchar status "ACTIVE, WITHDRAWN"
         datetime withdrawn_at
@@ -332,7 +332,7 @@ ERDCloud의 "[회원 · 참여자 · 회의] 어떻게 풀었나" 메모와 같�
 - 로그인은 카카오·GitHub 소셜 로그인뿐이라 비밀번호 컬럼이 없습니다. `provider` + `provider_id`를 UNIQUE로 묶어 같은 계정이 두 번 가입되지 않게 합니다.
 - 이름·전화번호·이메일·소속은 프로필 필수지만 컬럼은 NULL을 허용합니다. 소셜 로그인 직후에는 비어 있고 "프로필 저장" 때 채워지기 때문입니다. 생일은 선택이며 최종 화면에 입력칸이 없어 프로필 완료 조건에서 뺐습니다(12월 10일). 필수 검사는 API에서 합니다. 필수 항목을 모두 채우면 `profile_completed`가 true가 되고, false이면 프로필 입력 창을 띄웁니다.
 - 화면에는 "소속 정보(선택)"로 되어 있지만 소속은 필수입니다(12월 8일 결정). 첫 단계에서는 회원이 목록에서 고른 소속을 확인 없이 `organization_id`에 연결하고, 한 번 고른 뒤에는 운영자만 바꿉니다(12월 9일 결정). 부서는 소속의 부서 목록에서 고르고(`department_id`, 선택, [부서](#부서-departments--프로필-입력-화면)), 직책(`job_title`)은 입력한 글자 그대로 둡니다(선택).
-- 프로필 사진은 소셜 로그인으로 받은 사진을 씁니다(12월 10일 결정). 사진 파일은 서버에 올리거나 저장하지 않고, OAuth 제공자가 준 사진 주소(`profile_image_url`)만 저장해 로그인할 때마다 제공자가 준 최신 주소로 갱신합니다. 제공자에 사진이 없으면 NULL입니다. 아바타는 기본으로 이름을 보여 주고, 회원이 "사진 표시"를 켜면(`show_profile_image`) 그 사진을 보여 줍니다. 사진 주소가 없으면 켜도 이름을 보여 줍니다.
+- 프로필 사진은 소셜 로그인으로 받은 사진을 씁니다(12월 10일 결정). 사진 파일은 서버에 올리거나 저장하지 않고, OAuth 제공자가 준 사진 주소(`profile_image_url`)만 저장해 로그인할 때마다 제공자가 준 최신 주소로 갱신합니다. 제공자에 사진이 없으면 NULL이고, 화면은 사진 대신 이름을 보여 줍니다. 회원이 사진을 바꾸거나 사진 표시 여부를 고르는 설정은 두지 않습니다(12월 10일 결정).
 - 탈퇴해도 행을 지우지 않고 `status`·`withdrawn_at`을 바꿉니다. 지난 회의의 호스트와 참여자 기록(발화, 채팅, 회의록 수정 기록·의견)이 깨지지 않게 하려는 것입니다. 대신 탈퇴할 때 한 트랜잭션에서 아래를 처리합니다(12월 8일 결정).
   - 개인정보(이름, 이메일, 전화번호, 생일, 닉네임, 직책, 프로필 사진 주소)와 소속·부서(`organization_id`, `department_id`)를 NULL로 비우고, 화면에는 "탈퇴한 회원"으로 표시합니다.
   - `provider_id`를 `withdrawn-<회원 ID>`로 바꿉니다. 같은 소셜 계정으로 다시 가입하면 이전 회원을 되살리지 않고 새 회원으로 만듭니다. 지운 개인정보는 되살릴 수 없고, (`provider`, `provider_id`) UNIQUE에 걸리지 않게 하려는 것입니다.
@@ -392,7 +392,7 @@ ERDCloud의 "[회원 · 참여자 · 회의] 어떻게 풀었나" 메모와 같�
 - 회의 내용은 녹음 하나에 하나입니다(`transcripts.recording_id` UNIQUE). STT를 다시 하면 같은 행을 덮어씁니다. 회의는 녹음(`recordings.meeting_id`)을 거쳐 찾습니다. 회의 ID를 회의 내용에도 두면 녹음의 회의와 어긋날 수 있어 두지 않았습니다.
 - AI 회의록 화면의 "회의 대화 전문"은 발화마다 경과 시간(예: 00:02:14)을 보여 주고 키워드로 검색합니다. 그래서 회의 내용을 한 덩어리가 아니라 발화 단위(`transcript_segments`)로 저장합니다.
 - 회의에서는 물리적인 공간에서 호스트만 발언합니다. 다른 사람이 나와 발표를 이어가도 사람을 나누어 받아쓰지 않으므로, MVP에서는 누가 말했는지(화자 구분)를 저장하지 않습니다(12월 10일 결정).
-- 화자 구분은 고도화 기능입니다. 회색 `transcript_segment_speakers`에 발화 하나의 화자 분리 결과(`speaker_label`, 예: SPEAKER_1)와 확인된 참여자(`speaker_id`)를 둘 구조만 그렸고, 관계는 연결하지 않았습니다. 고도화할 때 외래 키를 더해 만들며, 본 테이블은 바꾸지 않습니다.
+- 화자 구분은 고도화 기능입니다. 회색 `transcript_segment_speakers`가 발화 하나(`transcript_segment_id`, UNIQUE)의 화자 분리 결과(`speaker_label`, 예: SPEAKER_1)와 화자로 확인된 참여자(`speaker_id`)를 가집니다. 고도화할 때 이 테이블만 더하면 되고, 발화 테이블은 바꾸지 않습니다.
 
 ### 회의록 (`minutes`, `minutes_revisions`, `minutes_comments`) — AI 회의록 열람·수정 화면
 
@@ -451,7 +451,7 @@ ERDCloud의 "[organization_join_requests · organization_admins]", "[meeting_loc
 
 ## 5. DDL
 
-MySQL 8.0.16 이상 기준입니다(CHECK가 실제로 적용되는 버전). 12월 10일 변경 3까지 반영한 아래 본 DDL을 로컬 MySQL 8.0의 빈 데이터베이스에서 실행해 테이블 15개, 외래 키 25개, CHECK 11개, UNIQUE 10개가 만들어지고 CHECK가 잘못된 값을 막는 것을 확인했습니다. 회색 "다음 단계" 테이블 4개는 아래 두 번째 블록에 따로 있고, 두 블록을 함께 실행하면 테이블 19개와 외래 키 31개입니다. ERDCloud의 테이블·컬럼(타입, NULL 허용, 기본값, 주석)·외래 키와 비교해 차이가 없음을 확인했습니다. 새로 만드는 CREATE 전체본이며 기존 DB에 적용하는 이관 스크립트는 아닙니다.
+MySQL 8.0.16 이상 기준입니다(CHECK가 실제로 적용되는 버전). 12월 10일 변경 4까지 반영한 아래 본 DDL을 로컬 MySQL 8.0의 빈 데이터베이스에서 실행해 테이블 15개, 외래 키 25개, CHECK 11개, UNIQUE 10개가 만들어지고 CHECK가 잘못된 값을 막는 것을 확인했습니다. 회색 "다음 단계" 테이블 4개는 아래 두 번째 블록에 따로 있고, 두 블록을 함께 실행하면 테이블 19개와 외래 키 33개입니다. ERDCloud의 테이블·컬럼(타입, NULL 허용, 기본값, 주석)·외래 키와 비교해 차이가 없음을 확인했습니다. 새로 만드는 CREATE 전체본이며 기존 DB에 적용하는 이관 스크립트는 아닙니다.
 
 ```sql
 CREATE TABLE organizations (
@@ -489,7 +489,6 @@ CREATE TABLE members (
     department_id            BIGINT       NULL     COMMENT '부서 ID (선택, 회원 소속의 부서, 소속이 바뀌거나 탈퇴하면 비움)',
     job_title                VARCHAR(50)  NULL     COMMENT '직책 (선택)',
     profile_image_url        VARCHAR(500) NULL     COMMENT '프로필 사진 주소 (OAuth 제공자가 준 URL, 파일은 저장하지 않음, 로그인할 때 갱신)',
-    show_profile_image       BOOLEAN      NOT NULL DEFAULT FALSE COMMENT '프로필 사진 표시 여부 (FALSE면 아바타에 이름, TRUE면 사진)',
     profile_completed        BOOLEAN      NOT NULL DEFAULT FALSE COMMENT '프로필 생성 여부',
     status                   VARCHAR(20)  NOT NULL COMMENT '상태: ACTIVE, WITHDRAWN',
     withdrawn_at             DATETIME(6)  NULL     COMMENT '탈퇴 시각',
@@ -698,7 +697,7 @@ CREATE TABLE chat_messages (
 
 ### 다음 단계 (회색)
 
-첫 단계에서는 만들지 않습니다. 위 테이블이 이 테이블을 참조하지 않으므로 나중에 이 블록만 실행해 더할 수 있습니다.
+첫 단계에서는 만들지 않습니다. 회색은 고도화 기능을 색으로만 구분하고, 관계(외래 키)는 다른 테이블처럼 적어 두었습니다(12월 10일 결정). 위 테이블이 이 테이블을 참조하지 않으므로 나중에 이 블록만 실행해 더할 수 있습니다.
 
 ```sql
 -- 다음 단계 (ERDCloud 회색): 지금 만들지 않는 테이블. 소속 관리자 기능, 외부 장소 지도 정보, 화자 구분(고도화).
@@ -750,16 +749,17 @@ CREATE TABLE meeting_locations (
     CONSTRAINT fk_meeting_locations_meeting_id FOREIGN KEY (meeting_id) REFERENCES meetings (id)
 ) COMMENT = '외부 장소 지도 정보 (다음 단계)';
 
--- 화자 구분(고도화): 관계를 연결하지 않았습니다. 만들 때 외래 키를 더합니다.
 CREATE TABLE transcript_segment_speakers (
     id                    BIGINT      NOT NULL AUTO_INCREMENT COMMENT '발화 화자 ID',
-    transcript_segment_id BIGINT      NOT NULL COMMENT '발화 ID, UNIQUE (만들 때 transcript_segments와 연결)',
+    transcript_segment_id BIGINT      NOT NULL COMMENT '발화 ID (UNIQUE: 발화당 화자 하나)',
     speaker_label         VARCHAR(50) NOT NULL COMMENT '화자 분리 결과 (예: SPEAKER_1)',
-    speaker_id            BIGINT      NULL     COMMENT '화자로 확인된 참여자 ID (만들 때 meeting_participants와 연결)',
+    speaker_id            BIGINT      NULL     COMMENT '화자로 확인된 참여자 ID',
     created_at            DATETIME(6) NOT NULL COMMENT '생성 시각',
     updated_at            DATETIME(6) NOT NULL COMMENT '수정 시각',
     PRIMARY KEY (id),
-    UNIQUE KEY uk_transcript_segment_speakers_segment (transcript_segment_id)
+    UNIQUE KEY uk_transcript_segment_speakers_segment (transcript_segment_id),
+    CONSTRAINT fk_transcript_segment_speakers_transcript_segment_id FOREIGN KEY (transcript_segment_id) REFERENCES transcript_segments (id),
+    CONSTRAINT fk_transcript_segment_speakers_speaker_id FOREIGN KEY (speaker_id) REFERENCES meeting_participants (id)
 ) COMMENT = '발화 화자 (고도화, 다음 단계)';
 ```
 
