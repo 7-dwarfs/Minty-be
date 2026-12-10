@@ -173,8 +173,7 @@ class MeetingRecordQueryCountTest {
             recordingIds.add(recording.getId());
             Transcript transcript = persist(Transcript.create(recording, TranscriptStatus.DONE));
             for (int index = count - 1; index >= 0; index--) {
-                persist(TranscriptSegment.create(transcript, participants.get(index), "SPEAKER_" + index,
-                        index * 1000, (index + 1) * 1000, "진행 상황 공유"));
+                persist(TranscriptSegment.create(transcript, index * 1000, (index + 1) * 1000, "진행 상황 공유"));
             }
         }
         persist(Minutes.create(meeting, MinutesStatus.COMPLETED, minutesDocument(),

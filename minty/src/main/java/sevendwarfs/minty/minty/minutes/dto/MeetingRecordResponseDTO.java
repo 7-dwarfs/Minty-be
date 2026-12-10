@@ -67,8 +67,6 @@ public class MeetingRecordResponseDTO {
 
         private final Long segmentId;
         private final Long recordingId;
-        private final Long speakerParticipantId;
-        private final String speakerName;
         private final Integer startMs;
         private final Integer endMs;
         private final String content;

@@ -61,7 +61,7 @@ public class MeetingRecordService {
 
         return new MeetingRecordResponseDTO(
                 toMeetingDTO(meeting, participants),
-                findTranscript(meetingId, participantsById),
+                findTranscript(meetingId),
                 minutes,
                 new ViewerDTO(viewer.getId(), displayName(viewer.getMember()), canEdit));
     }
@@ -87,7 +87,7 @@ public class MeetingRecordService {
                 meeting.getLocation(), meeting.getAgenda(), host, participantDTOs);
     }
 
-    private TranscriptDTO findTranscript(Long meetingId, Map<Long, MeetingParticipant> participantsById) {
+    private TranscriptDTO findTranscript(Long meetingId) {
         List<Transcript> transcripts = transcriptRepository.findRecordTranscripts(meetingId);
         TranscriptStatus status = aggregateStatus(transcripts);
         if (status != TranscriptStatus.DONE) {
@@ -97,7 +97,7 @@ public class MeetingRecordService {
                 Transcript::getId, transcript -> transcript.getRecording().getId()));
         List<SegmentDTO> segments = transcriptSegmentRepository.findRecordSegments(
                         transcripts.stream().map(Transcript::getId).toList()).stream()
-                .map(segment -> toSegmentDTO(segment, recordingIds, participantsById))
+                .map(segment -> toSegmentDTO(segment, recordingIds))
                 .toList();
         return new TranscriptDTO(status, segments);
     }
@@ -115,13 +115,9 @@ public class MeetingRecordService {
         return TranscriptStatus.DONE;
     }
 
-    private SegmentDTO toSegmentDTO(TranscriptSegment segment, Map<Long, Long> recordingIds,
-            Map<Long, MeetingParticipant> participantsById) {
-        Long speakerId = segment.getSpeaker() == null ? null : segment.getSpeaker().getId();
-        MeetingParticipant speaker = participantsById.get(speakerId);
-        String speakerName = speaker == null ? segment.getSpeakerLabel() : displayName(speaker.getMember());
+    private SegmentDTO toSegmentDTO(TranscriptSegment segment, Map<Long, Long> recordingIds) {
         return new SegmentDTO(segment.getId(), recordingIds.get(segment.getTranscript().getId()),
-                speakerId, speakerName, segment.getStartMs(), segment.getEndMs(), segment.getContent());
+                segment.getStartMs(), segment.getEndMs(), segment.getContent());
     }
 
     private MinutesDTO findMinutes(Long meetingId, Map<Long, MeetingParticipant> participantsById) {

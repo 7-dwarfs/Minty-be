@@ -84,7 +84,7 @@ class MeetingRecordServiceTest {
         Recording recording = withId(Recording.create(meeting, "recording/test.wav", 60), 20L);
         Transcript transcript = withId(Transcript.create(recording, TranscriptStatus.DONE), 30L);
         TranscriptSegment segment = withId(
-                TranscriptSegment.create(transcript, host, "SPEAKER_1", 0, 1000, "진행 상황 공유"), 40L);
+                TranscriptSegment.create(transcript, 0, 1000, "진행 상황 공유"), 40L);
         Minutes minutes = withId(Minutes.create(meeting, MinutesStatus.COMPLETED, minutesDocument(), host), 50L);
         given(transcriptRepository.findRecordTranscripts(10L)).willReturn(List.of(transcript));
         given(transcriptSegmentRepository.findRecordSegments(List.of(30L))).willReturn(List.of(segment));
@@ -105,8 +105,6 @@ class MeetingRecordServiceTest {
         assertThat(response.getTranscript().getSegments()).singleElement().satisfies(result -> {
             assertThat(result.getSegmentId()).isEqualTo(40L);
             assertThat(result.getRecordingId()).isEqualTo(20L);
-            assertThat(result.getSpeakerParticipantId()).isEqualTo(100L);
-            assertThat(result.getSpeakerName()).isEqualTo("홍길동");
             assertThat(result.getStartMs()).isZero();
             assertThat(result.getEndMs()).isEqualTo(1000);
             assertThat(result.getContent()).isEqualTo("진행 상황 공유");
@@ -248,19 +246,14 @@ class MeetingRecordServiceTest {
     }
 
     @Test
-    @DisplayName("탈퇴한 화자와 수정자는 탈퇴 이름을 쓰고 미연결 화자는 라벨을 쓴다")
-    void findMeetingRecord_speakerAndEditorNames() {
+    @DisplayName("탈퇴한 수정자는 탈퇴한 회원으로 표시한다")
+    void findMeetingRecord_withdrawnEditorName() {
         // given
         Member withdrawn = withId(member("withdrawn", "이영희", null, MemberStatus.WITHDRAWN), 2L);
         MeetingParticipant attendee = withId(
                 participant(meeting, withdrawn, ParticipantRole.ATTENDEE, InviteStatus.ACCEPTED), 101L);
         givenAccess(List.of(host, attendee));
-        Recording recording = withId(Recording.create(meeting, "recording/test.wav", 60), 20L);
-        Transcript transcript = withId(Transcript.create(recording, TranscriptStatus.DONE), 30L);
-        given(transcriptRepository.findRecordTranscripts(10L)).willReturn(List.of(transcript));
-        given(transcriptSegmentRepository.findRecordSegments(List.of(30L))).willReturn(List.of(
-                withId(TranscriptSegment.create(transcript, attendee, "SPEAKER_1", 0, 1000, "발화"), 40L),
-                withId(TranscriptSegment.create(transcript, null, "SPEAKER_2", 1000, 2000, "발화"), 41L)));
+        given(transcriptRepository.findRecordTranscripts(10L)).willReturn(List.of());
         Minutes minutes = withId(Minutes.create(meeting, MinutesStatus.COMPLETED, minutesDocument(), attendee), 50L);
         given(minutesRepository.findByMeetingId(10L)).willReturn(Optional.of(minutes));
 
@@ -268,8 +261,6 @@ class MeetingRecordServiceTest {
         MeetingRecordResponseDTO response = meetingRecordService.findMeetingRecord(10L, 1L);
 
         // then
-        assertThat(response.getTranscript().getSegments()).extracting(segment -> segment.getSpeakerName())
-                .containsExactly("탈퇴한 회원", "SPEAKER_2");
         assertThat(response.getMinutes().getLastEditor().getName()).isEqualTo("탈퇴한 회원");
     }
 
