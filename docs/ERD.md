@@ -10,7 +10,7 @@
 > 12월 9일 변경 4: F-004-005(회의록 수정) 규칙에 따라 회의록 배포(`minutes.published_at`·`published_by_id`)와 기록 전 수정(`minutes.unrecorded_since`)을 더했습니다. 수정 기록은 저장할 때마다가 아니라 편집을 마칠 때 남깁니다([3절](#회의록-minutes-minutes_revisions-minutes_comments--ai-회의록-열람수정-화면)).
 > 12월 10일 변경: 팀 Figma 최종본(12월 10일 아침)을 기준으로 외부 장소 상세 안내(`location_detail`)와 일정 색(`event_color`)을 더했습니다([3절](#회의와-장소-meetings-meeting_rooms-organizations--회의-예약회의-일정-및-목록-화면)). 회의록 실패 시각(`failed_at`)을 더했습니다([3절](#회의록-minutes-minutes_revisions-minutes_comments--ai-회의록-열람수정-화면)). 알림에 회의록 수정·배포 유형과 보낸 회원(`actor_id`)을 더하고 시작 15분 전 알림은 뺐습니다([3절](#알림-notifications--회의-일정-및-목록-화면의-회의-알림)). 생일은 프로필 필수에서 선택으로 바꿨습니다([3절](#회원-members--로그인프로필-입력-화면)). 지도 정보 승격과 남은 화면 차이는 [6절](#6-정해야-할-것)에서 정합니다.
 > 팀 검토는 이슈 [#16](https://github.com/7-dwarfs/Minty-be/issues/16)에서 하고, 확정한 뒤 이 문서와 ERDCloud를 함께 고칩니다.
-> ERDCloud: <https://www.erdcloud.com/d/7cuTng5TR7pFh6Zmp> (팀원만 열 수 있습니다). ERDCloud의 메모는 모두 이 문서에도 있습니다. "초안" 메모는 이 머리말, "[색상과 배치 안내]"는 [1절](#1-테이블-목록), "[공통 규칙]"은 [4절](#4-공통-규칙), 나머지 메모는 [3절 설계 이유](#3-설계-이유)의 같은 이름 항목입니다.
+> ERDCloud: <https://www.erdcloud.com/d/7cuTng5TR7pFh6Zmp> (팀원만 열 수 있습니다). ERDCloud의 메모는 배치 설명을 빼고 모두 이 문서에도 있습니다(테이블 위치는 ERDCloud에서 봅니다). "히스토리" 메모는 이 머리말, "[색상과 배치 안내]"는 [1절](#1-테이블-목록), "[공통 규칙]"은 [4절](#4-공통-규칙), 나머지 메모는 [3절 설계 이유](#3-설계-이유)의 같은 이름 항목입니다.
 
 ---
 
@@ -25,13 +25,6 @@ ERDCloud에서는 테이블 색을 WBS 도메인(이슈 라벨과 같음)으로 
 | 주황 | 회의 기록 | `recordings`, `chat_messages` |
 | 보라 | 회의 종료 | `transcripts`, `transcript_segments`, `minutes`, `minutes_revisions`, `minutes_comments` |
 | 회색 | 다음 단계 (지금 만들지 않음) | `organization_join_requests`, `organization_admins`, `meeting_locations` |
-
-ERDCloud의 배치는 관계선이 서로 엇갈리거나 다른 테이블 위를 지나가지 않게 정했습니다(12월 9일 다시 정렬). 가운데의 `meetings`(위)와 `members`(아래)가 중심입니다.
-
-- 왼쪽은 회의가 남긴 기록입니다. 맨 위 줄의 `recordings`가 왼쪽 끝 `transcripts`와 이어지고, `transcript_segments`는 왼쪽 끝 아래에 있습니다. 그 안쪽에 회의록(`minutes`·`minutes_comments`·`minutes_revisions`)과 `meeting_participants`가 있습니다.
-- 가운데 두 세로줄은 위에서 아래로 `meeting_locations`(회색)·`meetings`·`chat_messages`, 그리고 `notifications`·`members`·`refresh_tokens`입니다.
-- 오른쪽은 소속 쪽입니다. 맨 오른쪽 세로줄이 위에서 아래로 `meeting_rooms`·`organizations`·`organization_join_requests`(회색)이고, 그 안쪽에 `departments`와 `organization_admins`(회색)가 있습니다.
-- 메모는 테이블을 가리지 않게 오른쪽에 모았습니다(12월 10일). 왼쪽 줄은 전체 안내 메모(위에서부터 읽는 순서), 오른쪽 줄은 테이블 설명 메모(작업 순서: 인증/인가 → 회의 생성 → 회의 기록 → 회의 종료 → 다음 단계)입니다.
 
 | 테이블 | 내용 | 관련 기능 | 근거 화면 |
 |---|---|---|---|
@@ -235,15 +228,15 @@ erDiagram
 
 ### 읽는 법 — 현실을 테이블로 옮긴 방법
 
-ERDCloud 오른쪽 안내 메모 줄의 "[읽는 법]", "[현실 → ERD]" 메모와 같은 내용입니다.
+ERDCloud 공통 안내의 "[읽는 법]", "[현실 → ERD]" 메모와 같은 내용입니다.
 
 **읽는 법**
 
 - 테이블에 저장되는 행 하나는 현실의 "하나"(회원 한 명, 회의 한 번, 채팅 한 줄)입니다. `id`가 기본 키(PK)이고, 다른 테이블의 `id`를 담는 `…_id` 컬럼(예: `meetings.host_id`)이 외래 키(FK)입니다.
 - 관계선 끝의 기호는 세로줄(`|`) = 하나, 동그라미(`o`) = 없을 수도 있음, 세 갈래 발(Mermaid의 `{`) = 여럿입니다. 예: `organizations ||--o{ meeting_rooms`는 "소속 하나에 회의실 0개 이상"입니다. 회의록(회의당 하나), 회의 내용(녹음당 하나), 지도 정보(회의당 하나, 회색)만 1:0..1이고 나머지는 1:N입니다.
 - ERDCloud는 NULL 허용, 기본값, 컬럼 설명(허용 값, UNIQUE 표시)을 기본 화면에 숨깁니다. 보기 설정에서 켜거나 [5절 DDL](#5-ddl)을 보세요.
-- 색은 WBS 도메인이고([1절](#1-테이블-목록)), 회색은 다음 단계에 만들 테이블입니다. ERDCloud의 노란 메모는 제목의 [ ] 안 테이블을 왜 그렇게 만들었는지 설명하고, 모두 오른쪽에 작업 순서대로 있습니다.
-- 회원·소속·부서와 회원·참여자(호스트 포함)·회의를 어떻게 풀었는지는 아래 두 항목([회원 · 소속 · 부서를 어떻게 풀었나](#회원--소속--부서를-어떻게-풀었나), [회원 · 참여자 · 회의를 어떻게 풀었나](#회원--참여자--회의를-어떻게-풀었나))과 ERDCloud의 같은 이름 메모 두 개(안내 메모 줄의 아래쪽)에 있습니다.
+- 색은 WBS 도메인이고([1절](#1-테이블-목록)), 회색은 다음 단계에 만들 테이블입니다. ERDCloud의 노란 메모는 제목의 [ ] 안 테이블을 왜 그렇게 만들었는지 설명합니다.
+- 회원·소속·부서와 회원·참여자(호스트 포함)·회의를 어떻게 풀었는지는 아래 두 항목([회원 · 소속 · 부서를 어떻게 풀었나](#회원--소속--부서를-어떻게-풀었나), [회원 · 참여자 · 회의를 어떻게 풀었나](#회원--참여자--회의를-어떻게-풀었나))과 ERDCloud의 같은 이름 메모 두 개에 있습니다.
 - 추천 순서: ① `members`·`organizations`·`departments`(누가) → ② `meetings`·`meeting_rooms`(언제·어디서) → ③ `meeting_participants`(누가 그 회의에) → ④ `recordings`·`transcripts`·`chat_messages`(회의 중) → ⑤ `minutes`(회의 뒤) → ⑥ `notifications`·`refresh_tokens`(서비스를 돌리는 테이블)
 
 **현실을 옮긴 방법**
