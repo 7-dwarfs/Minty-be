@@ -24,7 +24,7 @@ public class MeetingRecordController {
     private final MeetingRecordService meetingRecordService;
 
     @Operation(summary = "회의 기록 조회")
-    @GetMapping("/{meetingId}/record")
+    @GetMapping("/{meetingId}/minutes")
     public ResponseEntity<ApiResponse<MeetingRecordResponseDTO>> findMeetingRecord(
             @PathVariable Long meetingId,
             // TODO(#21): Spring Security 적용 후 @AuthenticationPrincipal로 교체

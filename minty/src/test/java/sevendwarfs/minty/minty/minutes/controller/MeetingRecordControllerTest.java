@@ -58,7 +58,7 @@ class MeetingRecordControllerTest {
         given(meetingRecordService.findMeetingRecord(10L, 1L)).willReturn(response);
 
         // when & then
-        mockMvc.perform(get("/api/meetings/10/record").header("X-Member-Id", 1L))
+        mockMvc.perform(get("/api/meetings/10/minutes").header("X-Member-Id", 1L))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value(200))
                 .andExpect(jsonPath("$.message").value(ResponseMessage.SUCCESS.getMessage()))
@@ -85,7 +85,7 @@ class MeetingRecordControllerTest {
         given(meetingRecordService.findMeetingRecord(10L, 1L)).willThrow(new BusinessException(code));
 
         // when & then
-        mockMvc.perform(get("/api/meetings/10/record").header("X-Member-Id", 1L))
+        mockMvc.perform(get("/api/meetings/10/minutes").header("X-Member-Id", 1L))
                 .andExpect(status().is(code.getStatus().value()))
                 .andExpect(jsonPath("$.status").value(code.getStatus().value()))
                 .andExpect(jsonPath("$.message").value(ResponseMessage.FAILURE.getMessage()))
@@ -97,7 +97,7 @@ class MeetingRecordControllerTest {
     @DisplayName("로그인 회원 헤더가 없으면 401을 반환한다")
     void findMeetingRecord_missingMemberHeader() throws Exception {
         // given
-        String path = "/api/meetings/10/record";
+        String path = "/api/meetings/10/minutes";
 
         // when & then
         mockMvc.perform(get(path))
@@ -111,7 +111,7 @@ class MeetingRecordControllerTest {
     @DisplayName("회의 ID 타입이 잘못되면 400을 반환한다")
     void findMeetingRecord_invalidMeetingId() throws Exception {
         // given
-        String path = "/api/meetings/invalid/record";
+        String path = "/api/meetings/invalid/minutes";
 
         // when & then
         mockMvc.perform(get(path).header("X-Member-Id", 1L))
@@ -125,7 +125,7 @@ class MeetingRecordControllerTest {
     @DisplayName("로그인 회원 헤더 타입이 잘못되면 400을 반환한다")
     void findMeetingRecord_invalidMemberId() throws Exception {
         // given
-        String path = "/api/meetings/10/record";
+        String path = "/api/meetings/10/minutes";
 
         // when & then
         mockMvc.perform(get(path).header("X-Member-Id", "invalid"))
