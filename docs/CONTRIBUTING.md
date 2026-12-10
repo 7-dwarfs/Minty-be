@@ -7,6 +7,7 @@
 > 기능과 작업은 노션의 **기능명세서**와 **WBS**를 기준으로 합니다. 일정과 담당은 아직 확정 전입니다.
 > 기존 문서(README의 협업 규칙, AGENTS.md, 이슈·PR 템플릿)를 바탕으로 정리했습니다. 기존 문서와 달라진 점은 [부록 B](#부록-b-기존-문서와-달라진-점)에 요약했습니다.
 > 예시의 이슈·PR 번호는 설명용입니다. 실제 번호는 GitHub가 붙입니다.
+> 코드 작성 규칙(이름, 패키지, 응답·예외 형식)은 [CODE_CONVENTION.md](CODE_CONVENTION.md)에 있고, 들여쓰기·줄바꿈은 저장소 루트의 `.editorconfig`가 맞춥니다.
 
 ---
 
@@ -21,6 +22,7 @@ WBS 상위 작업 `회원 가입`(F-001-001)의 BE 하위 작업 하나가 이�
 | 작업 시작 | **항상 최신 `main`을 먼저 pull** | `git switch main` → `git pull origin main` |
 | 브랜치 | `타입/이슈번호-기능ID-영문이름` | `feat/5-F-001-001-signup-api` |
 | 범위 | 브랜치에서는 이슈가 정의한 문제만 고침, 기존 파일 읽기는 자유 | 작업 중 발견한 다른 문제 → 새 이슈 |
+| 코드 | `.editorconfig`가 저장할 때 형식을 맞추고, 나머지는 [코드 컨벤션](CODE_CONVENTION.md) | UTF-8 · LF · 공백 4칸(YAML 2칸) · 한 줄 120자 |
 | 커밋 | `type: 헤더` (명사형) + 마지막 줄 `Refs #이슈번호` | `feat: 회원가입 요청 검증 추가` … `Refs #5` |
 | push 전 | 최신 `main`을 내 브랜치로 받아 충돌·빌드 확인 | `git pull --no-rebase origin main` → `./gradlew build` |
 | PR | `타입: [기능 ID] 작업 이름`, 본문에 `Closes #이슈번호` | `feat: [F-001-001] 회원가입 API 구현` → **#8** |
@@ -104,6 +106,13 @@ WBS 상위 작업 `회원 가입`(F-001-001)의 BE 하위 작업 하나가 이�
 | PR 만들기 | **Compare & pull request** | `gh pr create` |
 | 리뷰 | **Files changed → Review changes** | `gh pr review` |
 | 병합 | **Squash and merge** | `gh pr merge --squash` |
+
+### 코드 작성 — `.editorconfig`와 코드 컨벤션
+
+- 저장소 루트의 `.editorconfig`가 인코딩(UTF-8), 줄바꿈(LF), 들여쓰기(공백 4칸, YAML·JSON 2칸), Java 한 줄 길이(120자)를 맞춥니다. IntelliJ는 기본으로 읽고, VS Code는 **EditorConfig for VS Code** 확장을 설치합니다.
+- IntelliJ에서 `minty/`만 열었을 때 상태 표시줄에 `.editorconfig`가 보이지 않으면 저장소 루트를 엽니다.
+- 저장할 때 자동 정리(**Actions on Save → Reformat code**)는 **변경한 줄만** 하도록 둡니다. 다른 사람의 코드까지 정리하면 PR diff가 커지고 충돌이 납니다.
+- 이름 규칙, 패키지 구조, 공통 응답·예외 형식, 비밀값 처리는 [CODE_CONVENTION.md](CODE_CONVENTION.md)를 따릅니다. AI 도구로 만든 코드도 같습니다.
 
 ### AI 에이전트 — `main`을 pull하면 적용됩니다
 
@@ -311,8 +320,9 @@ git switch -c feat/5-F-001-001-signup-api
 |---|---|---|
 | 1 | 최신 `main`을 내 브랜치로 받습니다 | `git pull --no-rebase origin main` |
 | 2 | 충돌이 있으면 해결하고 커밋합니다 | `git status`의 `both modified` 정리 → `git add` → `git commit` |
-| 3 | 빌드와 테스트를 돌립니다 (문서만 바꿨으면 생략) | `cd minty && ./gradlew build` |
-| 4 | push합니다 | `git push -u origin 브랜치이름` |
+| 3 | 바꾼 코드가 [코드 컨벤션](CODE_CONVENTION.md)을 따르는지 봅니다 | IntelliJ **Code → Reformat Code**(변경한 줄만), **Optimize Imports** |
+| 4 | 빌드와 테스트를 돌립니다 (문서만 바꿨으면 생략) | `cd minty && ./gradlew build` |
+| 5 | push합니다 | `git push -u origin 브랜치이름` |
 
 - 작업 브랜치에는 rebase 대신 merge로 받습니다(`--no-rebase`). squash 병합이라 `main` 이력에는 영향이 없고, force push가 필요 없습니다. `--no-rebase`를 붙이는 이유는 git 설정(`pull.rebase`)이 사람마다 달라서, 붙이지 않으면 누군가는 rebase가 되기 때문입니다.
 - `main`과 다른 사람의 브랜치에는 force push하지 않습니다.
@@ -387,7 +397,7 @@ Refs #4
 3. **본문은 PR 템플릿을 채웁니다.** `Closes #이슈번호`를 적으면 병합할 때 이슈가 자동으로 닫힙니다. 한 이슈를 여러 PR로 나눴다면 앞 PR에는 `Refs #이슈번호`, 마지막 PR에만 `Closes #이슈번호`를 씁니다.
 4. 라벨은 이슈와 같게, Assignees는 본인으로 지정합니다. 리뷰어는 `.github/CODEOWNERS`가 자동으로 요청합니다([8절](#8-리뷰-규칙)).
 5. 일찍 방향을 확인받고 싶으면 **Draft PR**로 올리고, 준비되면 **Ready for review**로 바꿉니다.
-6. AI 도구로 만든 코드·커밋·PR도 같은 규칙을 따릅니다. 올린 사람이 내용을 직접 확인하고 책임집니다. 커밋 메시지에 에이전트 작성 기록을 남기지 않습니다([6절](#6-커밋-규칙)). Claude, Codex 같은 에이전트는 저장소 루트의 [`AGENTS.md`](../AGENTS.md)를 읽고, 거기서 이 문서를 찾아 따릅니다.
+6. AI 도구로 만든 코드·커밋·PR도 같은 규칙을 따릅니다. 올린 사람이 내용을 직접 확인하고 책임집니다. 커밋 메시지에 에이전트 작성 기록을 남기지 않습니다([6절](#6-커밋-규칙)). Claude, Codex 같은 에이전트는 저장소 루트의 [`AGENTS.md`](../AGENTS.md)를 읽고, 거기서 이 문서와 코드 컨벤션을 찾아 따릅니다.
 
 ---
 
@@ -419,6 +429,8 @@ Refs #4
 - [ ] `.agents/skills/`가 바뀌었으면 `.claude/skills/`도 같게 바뀌었다 (`java scripts/SyncAgentSkills.java --check`)
 - [ ] 비밀값, 개인정보, 로컬 설정 파일이 섞이지 않았다
 - [ ] 커밋마다 `Refs #이슈번호`가 있고, 에이전트 작성 기록이 없다
+- [ ] [코드 컨벤션](CODE_CONVENTION.md)을 따른다 (이름, 계층 책임, `ApiResponse`·에러 코드 형식, 로그에 비밀값·회의 내용 없음)
+- [ ] 바꾼 줄 외의 형식 변경(들여쓰기·줄바꿈만 바뀐 줄)이 섞이지 않았다
 - [ ] API가 바뀌었다면 API 명세서와 맞다
 
 ---
@@ -545,6 +557,7 @@ gh api repos/$REPO --jq '{allow_merge_commit, allow_rebase_merge, allow_squash_m
 | 리뷰 자동 요청 | `CODEOWNERS`로 작성자를 뺀 전원에게 요청(적용됨), 부 담당이 먼저 리뷰 | 전원에게 요청이 가면 서로 미루기 쉽습니다. 누가 먼저 볼지 정해 두는 편이 빠릅니다 |
 | FE 저장소와 공유 | 이슈 제목·라벨·PR 제목 규칙을 FE와 같게 | 조직 `.github` 저장소에 공통 템플릿을 두면 두 저장소에 함께 적용됩니다 |
 | 규칙 기준 문서 | 이 문서 (`docs/CONTRIBUTING.md`). README는 요약, `AGENTS.md`와 커밋 메시지 검토 스킬은 이 문서의 위치만 가리킴 | 규칙을 바꾸면 README 요약도 함께 고쳐야 합니다. 요약을 줄여 링크만 남기는 안이 있습니다 |
+| 코드 형식 자동 검사 | `.editorconfig`로 저장할 때만 맞춤 | #3(PR #7)의 CI는 빌드·테스트만 합니다. Checkstyle·Spotless로 PR마다 형식까지 검사할지 정합니다. 코드 컨벤션의 다른 논의 항목은 [CODE_CONVENTION.md 11절](CODE_CONVENTION.md#11-논의가-필요한-항목)에 있습니다 |
 | 스킬 복사본 검사 (#13) | 스킬을 고친 사람이 `java scripts/SyncAgentSkills.java`를 실행, 리뷰어가 확인 | #13에서 필수 검사 `Build & Test (minty)`에 `--check` 단계를 더하면, 복사본 갱신을 빠뜨린 PR은 병합되지 않습니다 |
 | PR 규칙 검사의 범위 | 기본 형식만 검사 (`pr-convention.yml`) | 브랜치의 이슈 번호, 커밋의 `Refs`, PR 제목의 기능 ID까지 검사할지 정합니다. 검사 오류 메시지가 가리키는 규칙 문서(README)도 이 문서로 바꿀 수 있습니다 |
 | 역할분류와 하위 작업 | [부록 A](#부록-a-기능-목록과-하위-작업-예시-초안)의 초안 | 팀이 WBS에 확정해 넣으면 이 문서의 예시도 맞춰 고칩니다 |
@@ -619,6 +632,7 @@ gh api repos/$REPO --jq '{allow_merge_commit, allow_rebase_merge, allow_squash_m
 | 커밋 마지막 줄 | 없음 (AGENTS.md에 "커밋과 PR에 이슈 연결"만 있음) | `Refs #이슈번호` 필수 | 팀 규칙의 연결 방법을 PR #2에서 쓴 형식 그대로 정했습니다 |
 | 에이전트 작성 기록 | 없음 | 커밋 메시지에 남기지 않음 | 새로 정했습니다 |
 | 에이전트 지침 | AGENTS.md에 작업 원칙만 있고, 커밋 메시지 검토 스킬은 README의 커밋 규칙을 읽음 | AGENTS.md에 규칙 문서 목록과 에이전트가 지킬 것을 추가, 스킬은 이 문서의 6절을 읽음 | 규칙이 README에서 이 문서로 옮겨져, 그대로 두면 스킬이 요약만 남은 README를 기준으로 검토합니다. 규칙은 한 곳에만 두고 AGENTS.md와 스킬은 위치만 가리킵니다 |
+| 코드 형식 | 없음 | 루트 `.editorconfig`와 `docs/CODE_CONVENTION.md` | 7명이 IDE 설정이 다르면 줄바꿈·들여쓰기 차이만으로 diff와 충돌이 생깁니다. 형식은 도구가 맞추고, 나머지는 문서와 리뷰로 지킵니다 |
 | PR 제목 | 규칙 없음 | `타입: [기능 ID] 작업 이름` | squash 병합으로 PR 제목이 `main`의 커밋 제목이 됩니다 |
 | PR 템플릿 | 관련 이슈가 세 번째 절 | 관련 이슈와 기능 ID를 맨 위로, 올리기 전 확인 목록 추가 | `Closes #` 누락을 막고, 올리기 전에 규칙을 스스로 확인합니다 |
 | 리뷰 | 규칙 없음 (README에 CODEOWNERS 자동 요청 안내) | 승인 2명, 부 담당 먼저, 우선순위 순서, 응답 시간, 코멘트 머리표 | 승인 2명(ruleset)과 리뷰 자동 요청(CODEOWNERS)은 이미 설정된 값입니다. 나머지는 새로 정했습니다 |
