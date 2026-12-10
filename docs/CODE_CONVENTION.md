@@ -93,31 +93,37 @@
 sevendwarfs.minty.minty
 ├─ MintyApplication.java
 ├─ common                 여러 도메인이 함께 쓰는 것
-│  ├─ config             설정 (JPA Auditing, Swagger, 보안 등)
-│  ├─ dto                ApiResponse, PageResponseDTO
-│  ├─ entity             BaseTimeEntity (생성·수정 시각)
-│  └─ error              ErrorCode, BusinessException, ApiExceptionHandler
-├─ meeting                도메인 하나
+│  ├─ config             공통 설정 (Swagger, AI, JPA Auditing 등)
+│  ├─ security           로그인 사용자 식별 (CurrentUserResolver)
+│  ├─ exception          공통 예외 응답 (GlobalExceptionHandler. ErrorCode, BusinessException은 아직 main에 없음)
+│  ├─ dto                ApiResponse, PageResponseDTO (아직 main에 없음)
+│  └─ entity             BaseTimeEntity, 생성·수정 시각 (아직 main에 없음)
+├─ meeting                도메인 하나 (필요한 레이어만 둡니다)
 │  ├─ controller
 │  ├─ service
 │  ├─ repository
 │  ├─ entity             엔티티와 그 엔티티의 enum
 │  ├─ dto
-│  └─ error              MeetingErrorCode
+│  ├─ integration        외부 서비스 연동 (지도 API, STT, AI 요약 등. 필요할 때만)
+│  └─ exception          MeetingErrorCode (도메인 에러 코드가 생길 때)
 └─ minutes
    └─ …
 ```
 
-### 도메인 패키지 (초안)
+- `common`의 `config`, `security`, `exception`과 도메인의 레이어 폴더는 main의 아키텍처 구조(README의 "아키텍처")에 있는 그대로입니다.
+- 이 문서가 정한 공통 클래스(`ApiResponse`, `PageResponseDTO`, `BaseTimeEntity`, `ErrorCode`, `BusinessException`)와 도메인 에러 코드는 아직 main에 없습니다. 처음 만드는 사람이 위 위치(`common.dto`, `common.entity`, `common.exception`, 도메인의 `exception`)에 만듭니다.
 
-기능명세서의 도메인을 패키지로 나눈 예입니다. 실제 이름은 ERD가 확정되면 맞춥니다.
+### 도메인 패키지
 
-| 기능명세서 도메인 | 패키지 예 | 들어가는 기능 |
+main의 아키텍처 구조(README의 "아키텍처")에 있는 도메인 패키지입니다. 패키지마다 맡는 기능은 README의 "패키지별 기능"을 따릅니다.
+
+| 기능명세서 도메인 | 패키지 | 들어가는 기능 |
 |---|---|---|
-| 인증/인가 | `auth`, `member` | 로그인·토큰 / 회원 가입·프로필·탈퇴 |
-| 회의 생성 | `meeting`, `notification` | 예약·일정 연동 / 알림 |
-| 회의 기록 | `recording`, `chat`, `screenshare` | 음성 녹음 / 실시간 채팅 / 영상 송출 |
-| 회의 종료 | `transcript`, `minutes` | 회의 내용(STT) / 회의록 제공·열람·수정·추출 |
+| 인증/인가 | `auth`, `member` | 로그인·토큰 / 회원 등록·프로필·탈퇴 |
+| 회의 생성 | `meeting`, `notification` | 예약·일정·회의 시작과 종료 / 알림 |
+| 회의 기록 | `broadcast`, `chat`, `recording` | 화면·음성 송출 / 실시간 채팅 / 음성 녹음 |
+| 회의 종료 | `recording`, `minutes` | 회의 내용(STT, 전사 결과) / AI 회의록 생성·열람·수정·PDF 내보내기 |
+| 여러 도메인의 조회 | `overview` | 홈과 회의 목록에 필요한 회의·송출·녹음·요약 상태를 각 도메인의 조회 서비스로 모아 제공 |
 
 ### 계층 사이의 규칙
 
@@ -256,10 +262,10 @@ JSON에서는 ISO-8601 형식(`2026-12-15T14:00:00`)을 씁니다. 저장 기준
 
 ### 에러 코드와 예외
 
-- 공통 인터페이스 `ErrorCode`(`getStatus()`, `getMessage()`, `name()`)를 두고, 도메인마다 enum을 만듭니다. 예: `MeetingErrorCode`, `MinutesErrorCode`. 공통 오류(`INVALID_INPUT`, `INTERNAL_ERROR` 등)는 `common.error.CommonErrorCode`에 둡니다.
+- 공통 인터페이스 `ErrorCode`(`getStatus()`, `getMessage()`, `name()`)를 두고, 도메인마다 enum을 만듭니다. 예: `MeetingErrorCode`, `MinutesErrorCode`. 공통 오류(`INVALID_INPUT`, `INTERNAL_ERROR` 등)는 `common.exception.CommonErrorCode`에 둡니다.
   - 수업에서는 enum 하나에 모든 에러 코드를 모았습니다. 7명이 같은 파일에 동시에 줄을 추가하면 병합 충돌이 잦아서, 도메인별로 나눴습니다.
 - 에러 코드 이름은 `{도메인}_{이유}`입니다. 예: `MEETING_NOT_FOUND`, `MINUTES_EDIT_CONFLICT`
-- Service는 `BusinessException(에러 코드)`를 던지고, `common.error.ApiExceptionHandler`(`@RestControllerAdvice`)가 `ApiResponse` 실패 응답으로 바꿉니다.
+- Service는 `BusinessException(에러 코드)`를 던지고, `common.exception.GlobalExceptionHandler`(`@RestControllerAdvice`)가 `ApiResponse` 실패 응답으로 바꿉니다.
 - 예외를 잡고 아무것도 하지 않는 `catch`는 쓰지 않습니다. 다시 던지거나 로그를 남깁니다.
 
 ### 로그
@@ -268,7 +274,7 @@ JSON에서는 ISO-8601 형식(`2026-12-15T14:00:00`)을 씁니다. 저장 기준
 
 | 레벨 | 언제 | 예 |
 |---|---|---|
-| `error` | 처리하지 못한 예외 | `ApiExceptionHandler`의 500 처리 |
+| `error` | 처리하지 못한 예외 | `GlobalExceptionHandler`의 500 처리 |
 | `warn` | 예상한 실패 중 살펴볼 것 | 외부 API(OpenAI, 캘린더) 호출 실패 후 재시도 |
 | `info` | 중요한 상태 변화 | 회의 종료, 회의록 생성 완료 |
 | `debug` | 개발 중 확인용 | 요청 값 확인 |
@@ -338,13 +344,12 @@ void findMeeting_notFound() {
 
 | 항목 | 이 초안 | 고민할 점 |
 |---|---|---|
-| 기본 패키지 이름 | `sevendwarfs.minty.minty` 그대로 | `sevendwarfs.minty`로 줄이려면 지금이 가장 쉽습니다(파일 2개). 개발 환경 구축 담당과 정합니다 |
+| 기본 패키지 이름 | `sevendwarfs.minty.minty` 그대로 | main에 Java 파일이 49개(12월 10일 기준) 있어, `sevendwarfs.minty`로 줄이려면 모든 파일의 `package` 줄과 폴더를 함께 바꿔야 합니다. 열린 작업 브랜치와 충돌하므로 바꾼다면 한 번에 바꾸고 모두 main을 다시 받습니다. 개발 환경 구축 담당과 정합니다 |
 | DTO 형태 | Lombok 클래스 (수업 방식) | Java 21의 `record`를 쓰면 코드가 짧고 값이 바뀌지 않습니다. 팀 전체가 익숙한 쪽으로 하나만 정합니다 |
 | 에러 코드 | 도메인별 enum | 수업 방식(enum 하나)으로 돌아가면 한 파일에서 모두 보이지만 병합 충돌이 잦습니다 |
 | 시간대 | 정하지 않음 | 서버·DB를 `Asia/Seoul`로 맞출지, UTC로 저장하고 화면에서 바꿀지 정합니다. 일정 연동(캘린더)과 알림 시각에 영향이 있습니다 |
 | 들여쓰기 | 공백 4칸 | 지금 코드와 IntelliJ 기본값입니다. Google 스타일(2칸)을 쓰려면 지금 정해야 합니다 |
 | 형식 자동 검사 | `.editorconfig`만 (저장할 때 맞춤). CI는 빌드·테스트만 함 | Checkstyle·Spotless로 PR마다 검사하면 확실하지만, 설정과 오류 대응에 시간이 듭니다 |
-| 도메인 패키지 이름 | [3절](#3-패키지-구조)의 초안 | ERD가 확정되면 맞춥니다 |
 | 삭제 응답 | `204` (본문 없음) | 모든 응답을 `ApiResponse`로 맞추려면 `200`과 본문을 돌려줍니다. FE와 함께 정합니다 |
 | FE와 공유할 규칙 | JSON camelCase, ISO-8601 시간, `page` 0부터, 공통 응답 형식 | API 명세서(작성 중)와 Minty-fe에 같은 내용을 적습니다 |
 
@@ -357,7 +362,7 @@ void findMeeting_notFound() {
 ### 공통 — 에러 코드와 응답
 
 ```java
-// common/error/ErrorCode.java
+// common/exception/ErrorCode.java
 public interface ErrorCode {
 
     HttpStatus getStatus();
@@ -367,7 +372,7 @@ public interface ErrorCode {
     String name();
 }
 
-// meeting/error/MeetingErrorCode.java
+// meeting/exception/MeetingErrorCode.java
 @Getter
 @RequiredArgsConstructor
 public enum MeetingErrorCode implements ErrorCode {
