@@ -23,7 +23,6 @@ import sevendwarfs.minty.minty.meeting.entity.ParticipantRole;
 import sevendwarfs.minty.minty.member.entity.Member;
 import sevendwarfs.minty.minty.member.entity.MemberStatus;
 import sevendwarfs.minty.minty.member.entity.Organization;
-import sevendwarfs.minty.minty.minutes.document.MinutesDocumentFactory;
 import sevendwarfs.minty.minty.minutes.dto.MeetingRecordResponseDTO;
 import sevendwarfs.minty.minty.minutes.entity.Minutes;
 import sevendwarfs.minty.minty.minutes.entity.MinutesRevision;
@@ -33,7 +32,6 @@ import sevendwarfs.minty.minty.recording.entity.Recording;
 import sevendwarfs.minty.minty.recording.entity.Transcript;
 import sevendwarfs.minty.minty.recording.entity.TranscriptSegment;
 import sevendwarfs.minty.minty.recording.entity.TranscriptStatus;
-import tools.jackson.databind.json.JsonMapper;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static sevendwarfs.minty.minty.support.MeetingRecordFixtures.START_AT;
@@ -122,8 +120,7 @@ class MeetingRecordQueryCountTest {
                 .setParameter("meetingId", fixture.meetingId())
                 .setParameter("role", ParticipantRole.HOST).getSingleResult();
         String original = minutes.getContent();
-        String edited = new MinutesDocumentFactory(JsonMapper.builder().build())
-                .create("수정한 요약", List.of(), List.of());
+        String edited = minutesDocument("수정한 요약");
         MinutesRevision ai = persist(MinutesRevision.aiGenerated(minutes, original));
 
         // when

@@ -1,8 +1,6 @@
 package sevendwarfs.minty.minty.support;
 
-import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.util.List;
 import org.springframework.test.util.ReflectionTestUtils;
 import sevendwarfs.minty.minty.meeting.entity.InviteStatus;
 import sevendwarfs.minty.minty.meeting.entity.Meeting;
@@ -12,15 +10,10 @@ import sevendwarfs.minty.minty.meeting.entity.ParticipantRole;
 import sevendwarfs.minty.minty.member.entity.AuthProvider;
 import sevendwarfs.minty.minty.member.entity.Member;
 import sevendwarfs.minty.minty.member.entity.MemberStatus;
-import sevendwarfs.minty.minty.minutes.document.MinutesDocumentFactory;
-import sevendwarfs.minty.minty.minutes.document.MinutesDocumentFactory.ActionItem;
-import tools.jackson.databind.json.JsonMapper;
 
 public final class MeetingRecordFixtures {
 
     public static final LocalDateTime START_AT = LocalDateTime.of(2026, 12, 15, 14, 0);
-    private static final MinutesDocumentFactory DOCUMENT_FACTORY =
-            new MinutesDocumentFactory(JsonMapper.builder().build());
 
     private MeetingRecordFixtures() {
     }
@@ -45,8 +38,12 @@ public final class MeetingRecordFixtures {
     }
 
     public static String minutesDocument() {
-        return DOCUMENT_FACTORY.create("핵심 요약", List.of("일정 확정"),
-                List.of(new ActionItem("자료 정리", "홍길동", LocalDate.of(2026, 12, 20))));
+        return minutesDocument("핵심 요약");
+    }
+
+    // TipTap 문서 JSON을 직접 만든다.
+    public static String minutesDocument(String text) {
+        return "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\","
+                + "\"content\":[{\"type\":\"text\",\"text\":\"" + text + "\"}]}]}";
     }
 }
-
