@@ -16,6 +16,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
+import sevendwarfs.minty.minty.common.dto.ResponseMessage;
 
 import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.containsString;
@@ -43,7 +44,7 @@ class ApiExceptionHandlerTest {
         mockMvc.perform(get(path))
                 .andExpect(status().isMethodNotAllowed())
                 .andExpect(jsonPath("$.status").value(405))
-                .andExpect(jsonPath("$.message").value(CommonErrorCode.METHOD_NOT_ALLOWED.getMessage()))
+                .andExpect(jsonPath("$.message").value(ResponseMessage.FAILURE.getMessage()))
                 .andExpect(jsonPath("$.data.code").value("METHOD_NOT_ALLOWED"))
                 .andExpect(jsonPath("$.data.detail").isEmpty());
     }
@@ -58,7 +59,7 @@ class ApiExceptionHandlerTest {
         mockMvc.perform(post("/test/errors").contentType(MediaType.APPLICATION_JSON).content(request))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.status").value(400))
-                .andExpect(jsonPath("$.message").value(CommonErrorCode.INVALID_INPUT.getMessage()))
+                .andExpect(jsonPath("$.message").value(ResponseMessage.FAILURE.getMessage()))
                 .andExpect(jsonPath("$.data.code").value("INVALID_INPUT"))
                 .andExpect(jsonPath("$.data.detail", containsInAnyOrder("title", "content")))
                 .andExpect(content().string(not(containsString("노출하면 안 되는 검증 메시지"))));

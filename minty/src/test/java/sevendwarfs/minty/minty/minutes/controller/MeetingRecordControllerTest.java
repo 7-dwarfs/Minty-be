@@ -9,6 +9,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import sevendwarfs.minty.minty.common.dto.ResponseMessage;
 import sevendwarfs.minty.minty.common.error.BusinessException;
 import sevendwarfs.minty.minty.meeting.entity.MeetingStatus;
 import sevendwarfs.minty.minty.meeting.entity.ParticipantRole;
@@ -60,6 +61,7 @@ class MeetingRecordControllerTest {
         mockMvc.perform(get("/api/meetings/10/record").header("X-Member-Id", 1L))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value(200))
+                .andExpect(jsonPath("$.message").value(ResponseMessage.SUCCESS.getMessage()))
                 .andExpect(jsonPath("$.data.meeting.startAt").isString())
                 .andExpect(jsonPath("$.data.meeting.startAt").value("2026-12-15T14:00:00"))
                 .andExpect(jsonPath("$.data.meeting.participants[0].role").value("HOST"))
@@ -86,7 +88,7 @@ class MeetingRecordControllerTest {
         mockMvc.perform(get("/api/meetings/10/record").header("X-Member-Id", 1L))
                 .andExpect(status().is(code.getStatus().value()))
                 .andExpect(jsonPath("$.status").value(code.getStatus().value()))
-                .andExpect(jsonPath("$.message").value(code.getMessage()))
+                .andExpect(jsonPath("$.message").value(ResponseMessage.FAILURE.getMessage()))
                 .andExpect(jsonPath("$.data.code").value(code.name()))
                 .andExpect(jsonPath("$.data.detail").isEmpty());
     }

@@ -15,6 +15,9 @@ import lombok.NoArgsConstructor;
 import sevendwarfs.minty.minty.common.entity.BaseTimeEntity;
 import sevendwarfs.minty.minty.meeting.entity.Meeting;
 
+/**
+ * 녹음 메타데이터의 저장 모델 초안입니다.
+ */
 @Entity
 @Table(name = "recordings")
 @Getter

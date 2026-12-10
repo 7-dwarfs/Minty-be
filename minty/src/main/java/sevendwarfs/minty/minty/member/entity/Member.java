@@ -21,6 +21,9 @@ import sevendwarfs.minty.minty.common.entity.BaseTimeEntity;
 import sevendwarfs.minty.minty.organization.entity.Department;
 import sevendwarfs.minty.minty.organization.entity.Organization;
 
+/**
+ * 회원 데이터의 저장 모델 초안입니다.
+ */
 @Entity
 @Table(name = "members", uniqueConstraints = {
         @UniqueConstraint(name = "uk_members_provider", columnNames = {"provider", "provider_id"})

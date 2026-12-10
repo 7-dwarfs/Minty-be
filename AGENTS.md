@@ -30,6 +30,8 @@
 | 문서 | 내용 | 읽는 때 |
 | --- | --- | --- |
 | [`docs/CONTRIBUTING.md`](docs/CONTRIBUTING.md) | 깃 컨벤션: 기능 ID와 작업 3단계, 이슈, 라벨, 브랜치, 커밋, PR, 리뷰, 병합, 노션 WBS 연결 | 이슈·브랜치·커밋·PR을 만들거나 검토하기 전 |
+| [`docs/CODE_CONVENTION.md`](docs/CODE_CONVENTION.md) | 코드 컨벤션: 이름, 패키지 구조, 계층별 책임, API·응답·예외 형식, 로그, 설정과 비밀값, 테스트 | `minty/`의 코드를 만들거나 바꾸기 전, 코드를 리뷰할 때 |
+| [`.editorconfig`](.editorconfig) | 파일 형식: 인코딩, 줄바꿈, 파일 끝 빈 줄, 들여쓰기, Java 한 줄 길이 | 파일을 만들거나 고칠 때 |
 | [`.github/ISSUE_TEMPLATE/`](.github/ISSUE_TEMPLATE/), [`.github/pull_request_template.md`](.github/pull_request_template.md) | 이슈·PR 본문 양식 | 이슈·PR 본문을 쓸 때 |
 | [`.agents/skills/`](.agents/skills/) | 스킬 원본. Codex와 Gemini CLI는 이 폴더를, Claude Code는 복사본 `.claude/skills/`를 읽는다 | 작업을 시작할 때, 스킬을 고칠 때 |
 | [`.agents/skills/check-commit-message/SKILL.md`](.agents/skills/check-commit-message/SKILL.md) | 커밋 메시지 검토 절차 | 커밋하기 전 |
@@ -44,4 +46,5 @@
 - 도구가 이 저장소의 스킬 목록을 보여 주지 않으면, 작업을 시작할 때 `.agents/skills/*/SKILL.md`의 `description`을 확인하고 작업에 맞는 스킬을 읽어 따른다.
 - 스킬은 원본 `.agents/skills/`에서만 고친다. `.claude/skills/`는 Claude Code용 복사본이라 직접 고치지 않는다. 스킬을 추가·수정·삭제하면 `java scripts/SyncAgentSkills.java`를 실행하고, 두 폴더의 변경을 같은 커밋에 넣는다. (CONTRIBUTING 2절)
 - 커밋 메시지에 에이전트가 작성했다는 기록(`Co-Authored-By: Claude …`, `Generated with …` 등)을 남기지 않는다. 도구가 자동으로 붙이면 지운다. (CONTRIBUTING 6절)
+- 편집기가 형식을 맞춰 주지 않으므로, 파일을 쓸 때 `.editorconfig`의 설정을 직접 지킨다. 바꾸지 않은 줄의 형식은 건드리지 않는다. (CODE_CONVENTION 1절, CONTRIBUTING 2절)
 - 규칙이 없거나 규칙 문서끼리 다르면 추측해서 정하지 않고 사용자에게 확인한다.

@@ -21,6 +21,9 @@ import sevendwarfs.minty.minty.common.entity.BaseTimeEntity;
 import sevendwarfs.minty.minty.meeting.entity.Meeting;
 import sevendwarfs.minty.minty.meeting.entity.MeetingParticipant;
 
+/**
+ * 생성한 회의록과 처리 상태의 저장 모델 초안입니다.
+ */
 @Entity
 @Table(name = "minutes", uniqueConstraints = {
         @UniqueConstraint(name = "uk_minutes_meeting", columnNames = "meeting_id")

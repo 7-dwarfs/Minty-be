@@ -11,6 +11,7 @@ import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import sevendwarfs.minty.minty.common.dto.ApiResponse;
+import sevendwarfs.minty.minty.common.dto.ResponseMessage;
 import sevendwarfs.minty.minty.minutes.dto.MeetingRecordResponseDTO;
 import sevendwarfs.minty.minty.minutes.service.MeetingRecordService;
 
@@ -29,7 +30,7 @@ public class MeetingRecordController {
             // TODO(#21): Spring Security 적용 후 @AuthenticationPrincipal로 교체
             @RequestHeader("X-Member-Id") Long loginMemberId) {
         MeetingRecordResponseDTO response = meetingRecordService.findMeetingRecord(meetingId, loginMemberId);
-        return ResponseEntity.ok(ApiResponse.success(HttpStatus.OK, "회의 기록을 조회했습니다.", response));
+        return ResponseEntity.ok(ApiResponse.of(HttpStatus.OK, response, ResponseMessage.SUCCESS));
     }
 }
 

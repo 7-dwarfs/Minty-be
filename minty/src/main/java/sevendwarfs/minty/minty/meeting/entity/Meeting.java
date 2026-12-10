@@ -20,6 +20,9 @@ import lombok.NoArgsConstructor;
 import sevendwarfs.minty.minty.common.entity.BaseTimeEntity;
 import sevendwarfs.minty.minty.member.entity.Member;
 
+/**
+ * 회의, 회의실과 참석자 영속 모델을 정의합니다.
+ */
 @Entity
 @Table(name = "meetings", indexes = {
         @Index(name = "idx_meetings_room_start", columnList = "meeting_room_id, start_at"),
