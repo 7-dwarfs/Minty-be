@@ -9,6 +9,7 @@
 > 12월 9일 변경 3: F-004-002(AI 회의록) 담당 요청으로 회의록 요약 상태(`minutes.status`)를 `PENDING`(대기)·`PROCESSING`(요약 중)·`COMPLETED`(요약·저장 완료)·`FAILED`(실패)로 바꿨습니다([3절](#회의록-minutes-minutes_revisions-minutes_comments--ai-회의록-열람수정-화면)).
 > 12월 9일 변경 4: F-004-005(회의록 수정) 규칙에 따라 회의록 배포(`minutes.published_at`·`published_by_id`)와 기록 전 수정(`minutes.unrecorded_since`)을 더했습니다. 수정 기록은 저장할 때마다가 아니라 편집을 마칠 때 남깁니다([3절](#회의록-minutes-minutes_revisions-minutes_comments--ai-회의록-열람수정-화면)).
 > 12월 10일 변경: 팀 Figma 최종본(12월 10일 아침)을 기준으로 외부 장소 상세 안내(`location_detail`)와 일정 색(`event_color`)을 더했습니다([3절](#회의와-장소-meetings-meeting_rooms-organizations--회의-예약회의-일정-및-목록-화면)). 회의록 실패 시각(`failed_at`)을 더했습니다([3절](#회의록-minutes-minutes_revisions-minutes_comments--ai-회의록-열람수정-화면)). 알림에 회의록 수정·배포 유형과 보낸 회원(`actor_id`)을 더하고 시작 15분 전 알림은 뺐습니다([3절](#알림-notifications--회의-일정-및-목록-화면의-회의-알림)). 생일은 프로필 필수에서 선택으로 바꿨습니다([3절](#회원-members--로그인프로필-입력-화면)). 지도 정보 승격과 남은 화면 차이는 [6절](#6-정해야-할-것)에서 정합니다.
+> 12월 10일 변경 2: 팀 Figma 최종본(12월 10일 오후)과 팀 결정을 반영했습니다. AI 한줄 요약(`minutes.one_line_summary`)과 프로필 사진 표시 설정(`members.show_profile_image`)을 더했고, 프로필 사진은 파일을 저장하지 않고 OAuth 제공자가 준 사진 주소만 저장합니다. 로그인 제공자에서 GOOGLE을 뺐습니다. 회의록 수정 알림(`MINUTES_UPDATED`)은 보내지 않기로 해 뺐고 다른 알림은 그대로입니다. 최종 화면에 의견 해결 표시가 없어 의견의 해결 컬럼(`status`·`resolved_by_id`·`resolved_at`)을 뺐습니다([3절](#회의록-minutes-minutes_revisions-minutes_comments--ai-회의록-열람수정-화면)).
 > 팀 검토는 이슈 [#16](https://github.com/7-dwarfs/Minty-be/issues/16)에서 하고, 확정한 뒤 이 문서와 ERDCloud를 함께 고칩니다.
 > ERDCloud: <https://www.erdcloud.com/d/7cuTng5TR7pFh6Zmp> (팀원만 열 수 있습니다). ERDCloud의 메모는 배치 설명을 빼고 모두 이 문서에도 있습니다(테이블 위치는 ERDCloud에서 봅니다). "히스토리" 메모는 이 머리말, "[색상과 배치 안내]"는 [1절](#1-테이블-목록), "[공통 규칙]"은 [4절](#4-공통-규칙), 나머지 메모는 [3절 설계 이유](#3-설계-이유)의 같은 이름 항목입니다.
 
@@ -28,7 +29,7 @@ ERDCloud에서는 테이블 색을 WBS 도메인(이슈 라벨과 같음)으로 
 
 | 테이블 | 내용 | 관련 기능 | 근거 화면 |
 |---|---|---|---|
-| `members` | 회원(사람의 첫 번째 겹). 소셜 로그인 정보, 프로필, 소속·부서, 탈퇴 상태 | F-001-001 회원 가입, F-001-002 프로필 생성, F-001-005 회원 탈퇴, F-001-006 프로필 편집 | 로그인, 프로필 입력 |
+| `members` | 회원(사람의 첫 번째 겹). 소셜 로그인 정보, 프로필(사진 주소·사진 표시 설정 포함), 소속·부서, 탈퇴 상태 | F-001-001 회원 가입, F-001-002 프로필 생성, F-001-005 회원 탈퇴, F-001-006 프로필 편집 | 로그인, 프로필 입력 |
 | `refresh_tokens` | Refresh Token. 로그아웃·탈퇴 때 무효화 | F-001-003 로그인, F-001-004 로그아웃, F-001-005 회원 탈퇴 | 로그인 |
 | `organizations` | 소속(장소의 첫 번째 겹). 회사·기관 이름 | F-001-002 프로필 생성, F-001-006 프로필 편집, F-002-001 예약 기능 | 프로필 입력, 회의 예약 |
 | `departments` | 소속의 부서 목록. 이름, 표시 순서 | F-001-002 프로필 생성, F-001-006 프로필 편집 | 프로필 입력 |
@@ -39,9 +40,9 @@ ERDCloud에서는 테이블 색을 WBS 도메인(이슈 라벨과 같음)으로 
 | `recordings` | 회의 녹음 파일 | F-003-002 회의 음성 녹음 | 실시간 회의실 |
 | `transcripts` | 녹음을 텍스트로 바꾼 결과 (STT)와 변환 상태 | F-004-001 회의 내용 제공 | AI 회의록 (전체 내용) |
 | `transcript_segments` | 발화 단위 텍스트. 화자, 경과 시간 | F-003-002 회의 음성 녹음 (화자 분리), F-004-001 회의 내용 제공 | AI 회의록 (회의 대화 전문) |
-| `minutes` | 회의록. 문서(TipTap JSON), AI 요약 상태와 실패 시각, 수정 정보, 기록 전 수정, 배포 | F-004-002 회의록 제공, F-004-003 회의 기록 열람, F-004-005 회의록 수정 | AI 회의록, 회의 일정 및 목록 |
+| `minutes` | 회의록. 문서(TipTap JSON), AI 한줄 요약, AI 요약 상태와 실패 시각, 수정 정보, 기록 전 수정, 배포 | F-004-002 회의록 제공, F-004-003 회의 기록 열람, F-004-005 회의록 수정 | AI 회의록, 회의 일정 및 목록 |
 | `minutes_revisions` | 회의록 수정 기록. 편집을 마칠 때마다 문서 전체, 고친 참여자, 종류(AI 생성·수정·되돌리기·의견) | F-004-002 회의록 제공, F-004-005 회의록 수정 | AI 회의록 (수정 기록) |
-| `minutes_comments` | 회의록 의견과 답글. 문서 안 의견 표시와 이어짐, 해결·삭제 | F-004-005 회의록 수정 | AI 회의록 (의견) |
+| `minutes_comments` | 회의록 의견과 답글. 문서 안 의견 표시와 이어짐, 삭제 | F-004-005 회의록 수정 | AI 회의록 (의견) |
 | `chat_messages` | 회의 중 채팅 메시지 | F-003-004 실시간 채팅 | 실시간 회의실 |
 
 테이블이 없는 기능: F-003-001 표출 기능(호스트가 공유한 화면을 같은 방의 참여자가 각자 기기로 봄), F-003-003 영상 송출(WebRTC 방·세션은 서버 메모리에서 관리한다고 가정, 방 이름은 서버가 회의 ID로 정함), F-004-004 외부 파일 추출(저장된 회의록으로 PDF 생성).
@@ -86,7 +87,6 @@ erDiagram
     minutes ||--o{ minutes_comments : "의견"
     meeting_participants ||--o{ minutes_comments : "씀"
     minutes_comments |o--o{ minutes_comments : "답글"
-    meeting_participants |o--o{ minutes_comments : "해결"
     meetings ||--o{ chat_messages : "채팅"
     meeting_participants ||--o{ chat_messages : "보냄"
 
@@ -104,7 +104,7 @@ erDiagram
         bigint id PK
         bigint organization_id FK "소속 (프로필 필수)"
         bigint department_id FK "부서 (선택)"
-        varchar provider "GOOGLE, KAKAO, GITHUB"
+        varchar provider "KAKAO, GITHUB"
         varchar provider_id
         varchar name "프로필 필수"
         varchar email "프로필 필수"
@@ -112,7 +112,8 @@ erDiagram
         date birth_date "선택"
         varchar nickname "선택"
         varchar job_title "선택"
-        varchar profile_image_url
+        varchar profile_image_url "OAuth 사진 주소"
+        boolean show_profile_image "사진 표시 (기본은 이름)"
         boolean profile_completed
         varchar status "ACTIVE, WITHDRAWN"
         datetime withdrawn_at
@@ -187,6 +188,7 @@ erDiagram
         varchar status "PENDING, PROCESSING, COMPLETED, FAILED"
         datetime failed_at "현재 요약 시도의 실패 시각"
         mediumtext content "회의록 문서 (TipTap JSON)"
+        varchar one_line_summary "AI 한줄 요약"
         int version "동시 수정 확인"
         bigint last_editor_id FK "참여자"
         datetime unrecorded_since "기록 전 수정 시작"
@@ -210,8 +212,6 @@ erDiagram
         varchar anchor_id "문서 안 의견 표시 ID"
         varchar quoted_text "의견을 단 글"
         varchar content
-        varchar status "OPEN, RESOLVED"
-        bigint resolved_by_id FK "참여자"
         datetime deleted_at "삭제 시각"
     }
     chat_messages {
@@ -312,7 +312,7 @@ ERDCloud의 "[회원 · 참여자 · 회의] 어떻게 풀었나" 메모와 같�
 
 1. **가운데 테이블 `meeting_participants`.** 한 줄이 "그 회의의 그 사람"(출석부 한 줄)입니다. (`meeting_id`, `member_id`)가 UNIQUE라 같은 사람이 두 줄이 되지 않고, 다시 초대하면 같은 줄을 씁니다. 줄은 지우지 않고 `invite_status`(PENDING, ACCEPTED, DECLINED, CANCELED)로 남깁니다.
 2. **호스트도 참여자.** 예약할 때 한 트랜잭션에서 `meetings.host_id`(예약한 회원)와 호스트 참여자 줄(`role` = HOST, `invite_status` = ACCEPTED)을 함께 만듭니다. `host_id`는 "누가 예약했나"(내 회의 목록, 예약 수정·취소 권한)를 바로 찾는 데 쓰고, 호스트 참여자 줄은 회의 안의 기록을 다른 참여자와 같은 방식으로 남기는 데 씁니다.
-3. **기록은 회원이 아니라 참여자를 가리킵니다.** `chat_messages.sender_id`, `transcript_segments.speaker_id`, `minutes.last_editor_id`·`published_by_id`, `minutes_revisions.editor_id`, `minutes_comments.author_id`·`resolved_by_id`가 참여자 ID입니다. 그래서 기록에는 그 회의에 초대된 사람만 남고, 회원이 탈퇴해도 참여자 줄이 남아 기록이 깨지지 않습니다. 회의 밖의 일(로그인 토큰 `refresh_tokens`, 알림 `notifications.receiver_id`, 회의 예약 `meetings.host_id`)은 회원을 가리킵니다.
+3. **기록은 회원이 아니라 참여자를 가리킵니다.** `chat_messages.sender_id`, `transcript_segments.speaker_id`, `minutes.last_editor_id`·`published_by_id`, `minutes_revisions.editor_id`, `minutes_comments.author_id`가 참여자 ID입니다. 그래서 기록에는 그 회의에 초대된 사람만 남고, 회원이 탈퇴해도 참여자 줄이 남아 기록이 깨지지 않습니다. 회의 밖의 일(로그인 토큰 `refresh_tokens`, 알림 `notifications.receiver_id`, 회의 예약 `meetings.host_id`)은 회원을 가리킵니다.
 4. **같은 회의인지.** 채팅의 `meeting_id`와 보낸 참여자의 회의가 같은지는 외래 키 하나로 보장되지 않아 API에서 확인합니다(12월 8일 결정). 참여자의 `meeting_id`·`member_id`는 만든 뒤 바꾸지 않습니다.
 5. **인원과 권한.** 최대 참여 인원(`meetings.max_participants`)은 호스트와 대기·수락 참여자를 세고, 초대할 때 회의 행을 잠근 뒤 셉니다. 회의 화면·채팅·화면 공유·기록 열람·수정은 `role`과 `invite_status`로 정합니다(어느 상태까지 허용할지는 [6절](#6-정해야-할-것)). 회의록 배포는 호스트(`role` = HOST)만 합니다. `joined_at`은 출석이 아니라 처음 회의 화면을 연 시각입니다.
 
@@ -330,11 +330,12 @@ ERDCloud의 "[회원 · 참여자 · 회의] 어떻게 풀었나" 메모와 같�
 
 ### 회원 (`members`) — 로그인·프로필 입력 화면
 
-- 로그인은 Google·카카오·GitHub 소셜 로그인뿐이라 비밀번호 컬럼이 없습니다. `provider` + `provider_id`를 UNIQUE로 묶어 같은 계정이 두 번 가입되지 않게 합니다.
+- 로그인은 카카오·GitHub 소셜 로그인뿐이라 비밀번호 컬럼이 없습니다. `provider` + `provider_id`를 UNIQUE로 묶어 같은 계정이 두 번 가입되지 않게 합니다.
 - 이름·전화번호·이메일·소속은 프로필 필수지만 컬럼은 NULL을 허용합니다. 소셜 로그인 직후에는 비어 있고 "프로필 저장" 때 채워지기 때문입니다. 생일은 선택이며 최종 화면에 입력칸이 없어 프로필 완료 조건에서 뺐습니다(12월 10일). 필수 검사는 API에서 합니다. 필수 항목을 모두 채우면 `profile_completed`가 true가 되고, false이면 프로필 입력 창을 띄웁니다.
 - 화면에는 "소속 정보(선택)"로 되어 있지만 소속은 필수입니다(12월 8일 결정). 첫 단계에서는 회원이 목록에서 고른 소속을 확인 없이 `organization_id`에 연결하고, 한 번 고른 뒤에는 운영자만 바꿉니다(12월 9일 결정). 부서는 소속의 부서 목록에서 고르고(`department_id`, 선택, [부서](#부서-departments--프로필-입력-화면)), 직책(`job_title`)은 입력한 글자 그대로 둡니다(선택).
+- 프로필 사진은 소셜 로그인으로 받은 사진을 씁니다(12월 10일 결정). 사진 파일은 서버에 올리거나 저장하지 않고, OAuth 제공자가 준 사진 주소(`profile_image_url`)만 저장해 로그인할 때마다 제공자가 준 최신 주소로 갱신합니다. 제공자에 사진이 없으면 NULL입니다. 아바타는 기본으로 이름을 보여 주고, 회원이 "사진 표시"를 켜면(`show_profile_image`) 그 사진을 보여 줍니다. 사진 주소가 없으면 켜도 이름을 보여 줍니다.
 - 탈퇴해도 행을 지우지 않고 `status`·`withdrawn_at`을 바꿉니다. 지난 회의의 호스트와 참여자 기록(발화, 채팅, 회의록 수정 기록·의견)이 깨지지 않게 하려는 것입니다. 대신 탈퇴할 때 한 트랜잭션에서 아래를 처리합니다(12월 8일 결정).
-  - 개인정보(이름, 이메일, 전화번호, 생일, 닉네임, 직책, 프로필 이미지)와 소속·부서(`organization_id`, `department_id`)를 NULL로 비우고, 화면에는 "탈퇴한 회원"으로 표시합니다.
+  - 개인정보(이름, 이메일, 전화번호, 생일, 닉네임, 직책, 프로필 사진 주소)와 소속·부서(`organization_id`, `department_id`)를 NULL로 비우고, 화면에는 "탈퇴한 회원"으로 표시합니다.
   - `provider_id`를 `withdrawn-<회원 ID>`로 바꿉니다. 같은 소셜 계정으로 다시 가입하면 이전 회원을 되살리지 않고 새 회원으로 만듭니다. 지운 개인정보는 되살릴 수 없고, (`provider`, `provider_id`) UNIQUE에 걸리지 않게 하려는 것입니다.
   - 호스트로 잡아 둔 예정된 회의(`SCHEDULED`)는 취소(`CANCELED`)하고 참여자에게 취소 알림을 보냅니다. 호스트는 다른 회원으로 바꾸지 않습니다. 참여자로 초대받은 예정된 회의의 초대는 `CANCELED`로 바꿉니다.
   - Refresh Token은 모두 무효화하고, 탈퇴한 회원은 회의에 입장하거나 기록을 열람할 수 없습니다.
@@ -381,7 +382,7 @@ ERDCloud의 "[회원 · 참여자 · 회의] 어떻게 풀었나" 메모와 같�
 
 - 알림 목록과 "읽지 않음" 개수를 보여 주기 위한 테이블입니다.
 - 읽음 여부는 true/false 대신 `read_at`(읽은 시각)으로 둡니다. NULL이면 안 읽음이고, 언제 읽었는지도 남습니다.
-- `type`은 화면의 알림(초대 도착, 회의 시작, AI 회의록 생성·수정·배포)과 WBS의 예약 수정·취소 알림을 모은 것입니다. 회의록 수정 알림은 저장할 때마다가 아니라 편집 마침 단위로 묶습니다.
+- `type`은 화면의 알림(초대 도착, 회의 시작, AI 회의록 생성·배포)과 WBS의 예약 수정·취소 알림을 모은 것입니다. 회의록 수정은 알림을 보내지 않습니다(12월 10일, 담당자와 결정).
 - `actor_id`는 알림을 일으킨 회원(`members`)입니다. 자동 요약 같은 시스템 알림은 NULL입니다. 이름은 `message`에 넣지 않고 화면에서 회원 이름과 알림 문구를 합칩니다. 탈퇴한 회원은 "탈퇴한 회원"으로 표시합니다.
 - `meeting_id`는 NULL을 허용합니다. 회의와 관계없는 알림이 생겨도 같은 테이블을 쓰기 위해서입니다.
 
@@ -399,11 +400,12 @@ ERDCloud의 "[회원 · 참여자 · 회의] 어떻게 풀었나" 메모와 같�
 
 - 회의록은 Notion·Google Docs처럼 한 장의 문서입니다. 화면에서 바로 고치고 하이라이트·의견을 달기 때문에 본문을 칸으로 나누지 않고 문서 JSON 하나(`minutes.content`, TipTap 형식)로 저장합니다. 자유롭게 고치면 칸 구조가 유지되지 않아 결정 사항·실행 과제 테이블은 없앴습니다.
 - AI는 지금처럼 요약·결정 사항·실행 과제를 만들고, 서버가 표준 템플릿 문서(제목 "핵심 요약"·"주요 결정 사항"·"실행 과제")로 바꿔 첫 기록(`AI_GENERATED`)으로 저장합니다. 실행 과제의 담당자·기한은 문서 안의 글(예: `과제 내용 — 담당자 · 기한 12월 20일`)로 들어갑니다.
+- **한줄 요약**(`one_line_summary`, 12월 10일): 회의록 위 "AI 한줄 요약" 말풍선에 보여 줄 한 문장입니다. AI가 요약을 마칠 때 문서와 함께 저장하고, 요약 전이나 실패면 NULL입니다. 문서(`content`)와 따로 두어 문서를 읽지 않고도 꺼낼 수 있습니다. 수정할 수 있게 할지는 AI 회의록(F-004-002) 담당이 정합니다.
 - **수정 기록**(`minutes_revisions`): 기록마다 그 시점의 문서 전체를 남기고, 남긴 기록은 바꾸지 않습니다. 누가(`editor_id`, 참여자) 언제 고쳤는지 보이고, 되돌리기는 고른 기록의 내용을 새 기록(`RESTORE`, `restored_from_revision_no`)으로 저장합니다. `(minutes_id, revision_no)`가 UNIQUE입니다. 종류(`change_type`)는 AI 생성, 수정, 되돌리기, 의견을 달며 생긴 기록(`COMMENT`)이고, AI 생성만 수정자가 없고 되돌리기만 원래 기록 번호가 있습니다(CHECK).
 - **저장과 기록**(12월 9일, F-004-005): 자동 저장(입력을 멈추고 1~2초 뒤)은 문서(`content`)만 바꾸고 기록을 남기지 않습니다. 편집을 마칠 때(편집 창을 벗어나거나 30초 동안 입력이 없을 때) 그동안의 수정을 기록 하나(`EDIT`)로 남깁니다. 저장할 때마다 기록하면 몇 초마다 문서 전체가 쌓이기 때문입니다. 다른 참여자가 이어서 고치거나 의견·되돌리기·배포를 하면 남기지 않은 수정을 먼저 그 주인의 기록으로 남깁니다. 아직 기록하지 않은 수정은 `unrecorded_since`(첫 저장 시각)와 `last_editor_id`(그 수정을 한 참여자)로 알고, 기록하면 `unrecorded_since`를 비웁니다. `unrecorded_since`는 `COMPLETED`이고 `last_editor_id`가 있을 때만 값이 있습니다(CHECK `ck_minutes_unrecorded`). 수정 기록 화면은 기록 전 수정을 "기록 전 수정 · 이름 · 시각부터"로 보여 줍니다.
 - **하이라이트와 의견 표시**는 문서 안의 표시(mark)라 글을 고쳐도 글과 함께 움직이고, 수정 기록과 되돌리기에도 함께 들어갑니다. 하이라이트는 4색(노랑·초록·파랑·분홍)이고 따로 테이블이 없습니다. 누가 칠했는지는 그 하이라이트가 생긴 수정 기록의 수정자로 봅니다.
-- **의견**(`minutes_comments`)은 문서 안 의견 표시의 `commentId`(`anchor_id`)로 문서와 이어집니다. 원 의견만 `anchor_id`가 있고 답글은 `parent_id`로 원 의견을 가리킵니다(CHECK). 해결은 `status`·`resolved_by_id`·`resolved_at`을 함께 채우고(CHECK), 삭제는 `deleted_at`만 채우고 행은 남깁니다. 의견을 단 글(`quoted_text`)은 서버가 문서에서 모아 저장하므로 글이 바뀌어도 무엇에 단 의견인지 남습니다.
-- **배포**(12월 9일, F-004-005): 호스트만 회의록을 배포하고(`published_at`, `published_by_id`) 되돌릴 수 없습니다. 배포하면 글 수정·하이라이트·의견(답글·해결 포함)·되돌리기를 모두 막고(서버가 409 `MINUTES_PUBLISHED`), 수정 기록과 의견은 계속 볼 수 있습니다. PDF는 배포한 뒤에만 내려받고 하이라이트·의견은 넣지 않습니다. 배포 확인 창에는 해결되지 않은 의견 수를 보여 줍니다. 배포 시각과 배포한 사람은 함께 채우고, 배포한 회의록은 `COMPLETED`이고 기록하지 않은 수정이 없습니다(CHECK `ck_minutes_published`). 배포는 수정 기록의 종류가 아니어서 `minutes_revisions`에는 남지 않고, 기록 화면은 `published_at`·`published_by_id`로 "배포됨"을 보여 줍니다.
+- **의견**(`minutes_comments`)은 문서 안 의견 표시의 `commentId`(`anchor_id`)로 문서와 이어집니다. 원 의견만 `anchor_id`가 있고 답글은 `parent_id`로 원 의견을 가리킵니다(CHECK). 삭제는 `deleted_at`만 채우고 행은 남깁니다. 의견에는 해결 표시가 없습니다(12월 10일 Figma 최종본). 의견을 단 글(`quoted_text`)은 서버가 문서에서 모아 저장하므로 글이 바뀌어도 무엇에 단 의견인지 남습니다.
+- **배포**(12월 9일, F-004-005): 호스트만 회의록을 배포하고(`published_at`, `published_by_id`) 되돌릴 수 없습니다. 배포하면 글 수정·하이라이트·의견(답글 포함)·되돌리기를 모두 막고(서버가 409 `MINUTES_PUBLISHED`), 수정 기록과 의견은 계속 볼 수 있습니다. PDF는 배포한 뒤에만 내려받고 하이라이트·의견은 넣지 않습니다. 배포 시각과 배포한 사람은 함께 채우고, 배포한 회의록은 `COMPLETED`이고 기록하지 않은 수정이 없습니다(CHECK `ck_minutes_published`). 배포는 수정 기록의 종류가 아니어서 `minutes_revisions`에는 남지 않고, 기록 화면은 `published_at`·`published_by_id`로 "배포됨"을 보여 줍니다.
 - 회의 하나에 회의록은 하나입니다(`meeting_id` UNIQUE). `status`로 "AI 요약 완료" 배지를 표시하고, `COMPLETED`이면 `content`가 있어야 합니다(CHECK `ck_minutes_completed_content`).
 - `failed_at`은 "다시 요약하기" 화면에 보여 줄 현재 요약 시도의 실패 시각입니다. `FAILED`일 때만 값이 있고, 다시 요약하거나 완료하면 NULL로 비웁니다(CHECK `ck_minutes_failed_at`). 예전 `FAILED` 행은 NULL일 수 있어 화면은 `updated_at`을 대신 씁니다. 실패 처리 코드가 시각도 함께 저장하게 바뀐 뒤 필수 여부를 더 조입니다.
 - **요약 상태**(12월 9일, F-004-002 담당 요청): 회의를 끝내면(`/meetings/{id}/end`) 녹음을 끊고 회의록 행을 `PENDING`(요약 대기)으로 만듭니다. AI가 요약하는 동안은 `PROCESSING`, 요약한 문서와 첫 수정 기록(`AI_GENERATED`)까지 저장하면 `COMPLETED`, 요약이나 저장에 실패하면 `FAILED`입니다. 화면은 `PENDING`·`PROCESSING`이면 몇 초마다 다시 조회하고, `FAILED`이면 "다시 시도" 버튼을 보여 줍니다. 회의록 조회(`/meetings/{id}/minutes`)가 저장된 문서를 서식 그대로 주므로 따로 생성 요청 API(`/meetings/{id}/minutes/generate`)는 두지 않습니다. 다시 시도 횟수와 실패 원인은 [6절](#기록과-회의록)에서 정합니다.
@@ -439,7 +441,7 @@ ERDCloud의 "[organization_join_requests · organization_admins]", "[meeting_loc
 - 외래 키는 `ON DELETE` 옵션을 두지 않아, 참조하는 행이 있으면 상위 행을 지울 수 없습니다. 그래서 회원은 탈퇴 상태로, 참여자는 초대 취소(`CANCELED`)로 바꾸고 행은 지우지 않습니다.
 - 외래 키 이름은 `fk_<테이블>_<컬럼>`, UNIQUE는 `uk_`, 조회 인덱스는 `idx_`로 시작합니다.
 - ERDCloud에는 UNIQUE와 인덱스가 보이지 않아 컬럼 주석에 적습니다. 컬럼 하나의 UNIQUE는 주석 끝에 `, UNIQUE`, 여러 컬럼의 UNIQUE는 `(…와 함께 UNIQUE)`로 적습니다. 관계선은 회의록(회의당 하나), 회의 내용(녹음당 하나), 지도 정보(회의당 하나, 회색)만 1:0..1이고 나머지는 1:N입니다.
-- 회의 안의 활동을 기록하는 컬럼(`sender_id`, `speaker_id`, `last_editor_id`, `published_by_id`, `editor_id`, `author_id`, `resolved_by_id`)은 회원이 아니라 참여자를 가리킵니다. 주석에 "참여자 ID"라고 적어 구분합니다.
+- 회의 안의 활동을 기록하는 컬럼(`sender_id`, `speaker_id`, `last_editor_id`, `published_by_id`, `editor_id`, `author_id`)은 회원이 아니라 참여자를 가리킵니다. 주석에 "참여자 ID"라고 적어 구분합니다.
 - 조회 인덱스(`idx_…`)는 화면의 조회(회의실 중복 예약, 내 일정, 알림 목록, 채팅·발화 순서, 회의록 의견 목록, 부서 순서)를 보고 넣은 초안입니다. 구현할 때 실제 쿼리를 `EXPLAIN`으로 확인합니다. 외래 키 컬럼에는 MySQL(InnoDB)이 인덱스를 자동으로 만듭니다.
 - 문자 집합은 MySQL 8 기본값(`utf8mb4`, `utf8mb4_0900_ai_ci`)이라 문자열 비교와 UNIQUE가 대소문자를 구분하지 않습니다. 그래서 소속·부서·회의실 이름과 외부 장소는 앞뒤 공백을 지우고 저장하고, 빈 글자는 받지 않습니다.
 - 값 규칙 일부는 DB의 CHECK로 둡니다: 회의 장소는 둘 중 하나(`ck_meetings_place`), 최대 참여 인원 1 이상, 종료가 시작보다 뒤, 회의록 상태·기록 전 수정·배포 규칙. ERDCloud에는 CHECK가 보이지 않아 [5절 DDL](#5-ddl)과 JPA 엔티티에 있습니다. 엔티티에는 같은 이름의 `@CheckConstraint`를 둬 테스트 DB(`ddl-auto`)에도 생기게 합니다.
@@ -449,7 +451,7 @@ ERDCloud의 "[organization_join_requests · organization_admins]", "[meeting_loc
 
 ## 5. DDL
 
-MySQL 8.0.16 이상 기준입니다(CHECK가 실제로 적용되는 버전). 12월 10일 변경을 반영한 아래 본 DDL을 로컬 MySQL 8.0의 빈 데이터베이스에서 실행해 테이블 15개, 외래 키 27개, CHECK 12개, UNIQUE 10개가 만들어지고 새 CHECK가 잘못된 값을 막는 것을 확인했습니다. 회색 "다음 단계" 테이블 3개는 아래 두 번째 블록에 따로 있고, 두 블록을 함께 실행하면 테이블 18개와 외래 키 33개입니다. ERDCloud의 테이블·컬럼(타입, NULL 허용, 기본값, 주석)·외래 키와 비교해 차이가 없음을 확인했습니다. 새로 만드는 CREATE 전체본이며 기존 DB에 적용하는 이관 스크립트는 아닙니다.
+MySQL 8.0.16 이상 기준입니다(CHECK가 실제로 적용되는 버전). 12월 10일 변경 2까지 반영한 아래 본 DDL을 로컬 MySQL 8.0의 빈 데이터베이스에서 실행해 테이블 15개, 외래 키 26개, CHECK 11개, UNIQUE 10개가 만들어지고 CHECK가 잘못된 값을 막는 것을 확인했습니다. 회색 "다음 단계" 테이블 3개는 아래 두 번째 블록에 따로 있고, 두 블록을 함께 실행하면 테이블 18개와 외래 키 32개입니다. ERDCloud의 테이블·컬럼(타입, NULL 허용, 기본값, 주석)·외래 키와 비교해 차이가 없음을 확인했습니다. 새로 만드는 CREATE 전체본이며 기존 DB에 적용하는 이관 스크립트는 아닙니다.
 
 ```sql
 CREATE TABLE organizations (
@@ -476,7 +478,7 @@ CREATE TABLE departments (
 
 CREATE TABLE members (
     id                       BIGINT       NOT NULL AUTO_INCREMENT COMMENT '회원 ID',
-    provider                 VARCHAR(20)  NOT NULL COMMENT 'OAuth 제공자: GOOGLE, KAKAO, GITHUB',
+    provider                 VARCHAR(20)  NOT NULL COMMENT 'OAuth 제공자: KAKAO, GITHUB',
     provider_id              VARCHAR(100) NOT NULL COMMENT '제공자의 사용자 ID (provider와 함께 UNIQUE, 탈퇴하면 withdrawn-회원ID로 바꿈)',
     name                     VARCHAR(50)  NULL     COMMENT '이름 (프로필 필수)',
     email                    VARCHAR(255) NULL     COMMENT '이메일 (프로필 필수)',
@@ -486,7 +488,8 @@ CREATE TABLE members (
     organization_id          BIGINT       NULL     COMMENT '소속 ID (프로필 필수, 첫 단계는 회원이 목록에서 한 번 골라 연결, 변경은 운영자만)',
     department_id            BIGINT       NULL     COMMENT '부서 ID (선택, 회원 소속의 부서, 소속이 바뀌거나 탈퇴하면 비움)',
     job_title                VARCHAR(50)  NULL     COMMENT '직책 (선택)',
-    profile_image_url        VARCHAR(500) NULL     COMMENT '프로필 이미지 주소',
+    profile_image_url        VARCHAR(500) NULL     COMMENT '프로필 사진 주소 (OAuth 제공자가 준 URL, 파일은 저장하지 않음, 로그인할 때 갱신)',
+    show_profile_image       BOOLEAN      NOT NULL DEFAULT FALSE COMMENT '프로필 사진 표시 여부 (FALSE면 아바타에 이름, TRUE면 사진)',
     profile_completed        BOOLEAN      NOT NULL DEFAULT FALSE COMMENT '프로필 생성 여부',
     status                   VARCHAR(20)  NOT NULL COMMENT '상태: ACTIVE, WITHDRAWN',
     withdrawn_at             DATETIME(6)  NULL     COMMENT '탈퇴 시각',
@@ -569,7 +572,7 @@ CREATE TABLE notifications (
     receiver_id BIGINT       NOT NULL COMMENT '받는 회원 ID',
     meeting_id  BIGINT       NULL     COMMENT '관련 회의 ID',
     actor_id    BIGINT       NULL     COMMENT '알림을 일으킨 회원 ID (자동 요약 같은 시스템 알림은 NULL)',
-    type        VARCHAR(30)  NOT NULL COMMENT '유형: MEETING_INVITED, MEETING_UPDATED, MEETING_CANCELED, MEETING_STARTED, MINUTES_CREATED, MINUTES_UPDATED, MINUTES_PUBLISHED',
+    type        VARCHAR(30)  NOT NULL COMMENT '유형: MEETING_INVITED, MEETING_UPDATED, MEETING_CANCELED, MEETING_STARTED, MINUTES_CREATED, MINUTES_PUBLISHED',
     message     VARCHAR(255) NOT NULL COMMENT '알림 문구',
     read_at     DATETIME(6)  NULL     COMMENT '읽은 시각 (NULL이면 안 읽음)',
     created_at  DATETIME(6)  NOT NULL COMMENT '생성 시각',
@@ -620,18 +623,19 @@ CREATE TABLE transcript_segments (
 ) COMMENT = '발화 (화자별 텍스트)';
 
 CREATE TABLE minutes (
-    id               BIGINT      NOT NULL AUTO_INCREMENT COMMENT '회의록 ID',
-    meeting_id       BIGINT      NOT NULL COMMENT '회의 ID, UNIQUE',
-    status           VARCHAR(20) NOT NULL COMMENT 'AI 요약 상태: PENDING(대기), PROCESSING(요약 중), COMPLETED(요약·저장 완료), FAILED(실패)',
-    failed_at        DATETIME(6) NULL     COMMENT '현재 요약 시도의 실패 시각 (FAILED일 때만 값이 있음, 다시 요약하거나 완료하면 NULL, 예전 FAILED 행은 NULL일 수 있음)',
-    content          MEDIUMTEXT  NULL     COMMENT '회의록 문서 (TipTap JSON, 요약이 끝나기 전이면 NULL, COMPLETED이면 필수)',
-    version          INT         NOT NULL DEFAULT 0 COMMENT '동시 수정 확인용 버전 (저장·의견·되돌리기·배포마다 1 증가, 편집 마침은 그대로)',
-    last_editor_id   BIGINT      NULL     COMMENT '마지막으로 저장한 참여자 ID (기록 전 수정이 있으면 그 주인)',
-    unrecorded_since DATETIME(6) NULL     COMMENT '기록 전 수정 시작 시각 (마지막 수정 기록 뒤 저장만 된 수정의 첫 저장 시각, 기록하면 NULL)',
-    published_at     DATETIME(6) NULL     COMMENT '배포 시각 (NULL이면 배포 전, 배포는 되돌릴 수 없음)',
-    published_by_id  BIGINT      NULL     COMMENT '배포한 참여자 ID (호스트만)',
-    created_at       DATETIME(6) NOT NULL COMMENT '생성 시각',
-    updated_at       DATETIME(6) NOT NULL COMMENT '수정 시각',
+    id               BIGINT       NOT NULL AUTO_INCREMENT COMMENT '회의록 ID',
+    meeting_id       BIGINT       NOT NULL COMMENT '회의 ID, UNIQUE',
+    status           VARCHAR(20)  NOT NULL COMMENT 'AI 요약 상태: PENDING(대기), PROCESSING(요약 중), COMPLETED(요약·저장 완료), FAILED(실패)',
+    failed_at        DATETIME(6)  NULL     COMMENT '현재 요약 시도의 실패 시각 (FAILED일 때만 값이 있음, 다시 요약하거나 완료하면 NULL, 예전 FAILED 행은 NULL일 수 있음)',
+    content          MEDIUMTEXT   NULL     COMMENT '회의록 문서 (TipTap JSON, 요약이 끝나기 전이면 NULL, COMPLETED이면 필수)',
+    one_line_summary VARCHAR(255) NULL     COMMENT 'AI 한줄 요약 (요약을 마칠 때 저장, 요약 전·실패면 NULL)',
+    version          INT          NOT NULL DEFAULT 0 COMMENT '동시 수정 확인용 버전 (저장·의견·되돌리기·배포마다 1 증가, 편집 마침은 그대로)',
+    last_editor_id   BIGINT       NULL     COMMENT '마지막으로 저장한 참여자 ID (기록 전 수정이 있으면 그 주인)',
+    unrecorded_since DATETIME(6)  NULL     COMMENT '기록 전 수정 시작 시각 (마지막 수정 기록 뒤 저장만 된 수정의 첫 저장 시각, 기록하면 NULL)',
+    published_at     DATETIME(6)  NULL     COMMENT '배포 시각 (NULL이면 배포 전, 배포는 되돌릴 수 없음)',
+    published_by_id  BIGINT       NULL     COMMENT '배포한 참여자 ID (호스트만)',
+    created_at       DATETIME(6)  NOT NULL COMMENT '생성 시각',
+    updated_at       DATETIME(6)  NOT NULL COMMENT '수정 시각',
     PRIMARY KEY (id),
     CONSTRAINT ck_minutes_completed_content CHECK (status <> 'COMPLETED' OR content IS NOT NULL),
     CONSTRAINT ck_minutes_failed_at CHECK (failed_at IS NULL OR status = 'FAILED'),
@@ -669,21 +673,16 @@ CREATE TABLE minutes_comments (
     anchor_id      VARCHAR(36)   NULL     COMMENT '문서 안 comment 표시의 commentId (원 의견만, minutes_id와 함께 UNIQUE)',
     quoted_text    VARCHAR(500)  NULL     COMMENT '의견을 단 글 (서버가 문서에서 모아 500자로 자름, 원 의견만)',
     content        VARCHAR(2000) NOT NULL COMMENT '의견 내용',
-    status         VARCHAR(20)   NOT NULL COMMENT '상태: OPEN, RESOLVED (원 의견만 의미)',
-    resolved_by_id BIGINT        NULL     COMMENT '해결한 참여자 ID',
-    resolved_at    DATETIME(6)   NULL     COMMENT '해결 시각',
     deleted_at     DATETIME(6)   NULL     COMMENT '삭제 시각 (행은 남김)',
     created_at     DATETIME(6)   NOT NULL COMMENT '생성 시각',
     updated_at     DATETIME(6)   NOT NULL COMMENT '수정 시각',
     PRIMARY KEY (id),
     UNIQUE KEY uk_minutes_comments_anchor (minutes_id, anchor_id),
     CONSTRAINT ck_minutes_comments_anchor CHECK ((parent_id IS NULL) = (anchor_id IS NOT NULL)),
-    CONSTRAINT ck_minutes_comments_resolved CHECK ((status = 'RESOLVED') = (resolved_by_id IS NOT NULL AND resolved_at IS NOT NULL)),
     KEY idx_minutes_comments_minutes (minutes_id, created_at),
     CONSTRAINT fk_minutes_comments_minutes_id FOREIGN KEY (minutes_id) REFERENCES minutes (id),
     CONSTRAINT fk_minutes_comments_author_id FOREIGN KEY (author_id) REFERENCES meeting_participants (id),
-    CONSTRAINT fk_minutes_comments_parent_id FOREIGN KEY (parent_id) REFERENCES minutes_comments (id),
-    CONSTRAINT fk_minutes_comments_resolved_by_id FOREIGN KEY (resolved_by_id) REFERENCES meeting_participants (id)
+    CONSTRAINT fk_minutes_comments_parent_id FOREIGN KEY (parent_id) REFERENCES minutes_comments (id)
 ) COMMENT = '회의록 의견';
 
 CREATE TABLE chat_messages (
@@ -794,9 +793,9 @@ CREATE TABLE meeting_locations (
 - **기존 설명과 화면 차이:** 실행 과제 담당자·기한의 글 예시, "다시 시도" 버튼 이름, 하이라이트 4색은 Figma 최종본과 다름 — 회의록 수정 기능 작업 때 정함.
 - **히스토리 번호와 사건:** 문서 기록 번호(`revision_no`)와 동시 수정용 `version`, 의견·답글·배포 사건의 표시를 정해야 합니다. 제안: 기존 기록 번호는 유지하고, 의견만 남긴 사건은 번호 없이 합쳐 보여 주며 중복 표시를 막습니다. 화면의 문서 버전 번호를 따로 매길지는 작업 전에 정합니다.
 - **변경 요약과 하이라이트 집계:** 변경 설명·차이 표시와 "하이라이트 N"의 단위를 정해야 합니다. 제안: 인접한 문서 기록을 비교해 설명을 계산하고, 뜻을 구분할 수 없으면 "문서 내용 수정"으로 표시합니다. 하이라이트는 문서 표시로 유지하고 의견 스레드와 답글 수를 구분하며, 독립적인 작성자·시각 컬럼은 더하지 않습니다.
-- **한줄 요약과 표준 템플릿:** 한줄 요약 버튼의 동작과 초기 문서의 3절·7절 구성을 정해야 합니다. 제안: 한줄 요약도 같은 문서 블록에 두고 고정 초기 템플릿으로 시작합니다. 별도 컬럼 없이 수정 기록·배포 잠금을 함께 적용하고, 문서에 적은 다음 일정은 예약과 별개로 둡니다.
-- **과거 이력과 복원 후 의견 연결:** 과거 의견의 수정 전 내용까지 재현할지, 복원한 문서에 표시가 없는 의견과 미해결 수를 어떻게 다룰지 정해야 합니다. 제안: 불변 문서 기록과 현재 의견은 분리하고, 연결 없는 의견도 패널에 표시해 해결할 수 있게 합니다. 삭제한 의견은 문서 복원만으로 되살리지 않고, 미해결 수에는 삭제되지 않은 모든 OPEN 원 의견을 셉니다.
-- **수정 알림과 활동 표시:** 편집 마침 단위 알림의 받는 사람, 의견·답글 활동의 히스토리 문구·아이콘과 의견 해결 권한을 정해야 합니다. 제안: 수정자는 알림에서 빼고 열람 권한이 있는 참여자에게 보내며, 의견·답글은 문서 수정 기록과 구분해 보여 줍니다. 해결 권한은 작업 전에 따로 정합니다.
+- **표준 템플릿:** 초기 문서의 3절·7절 구성을 정해야 합니다. 제안: 고정 초기 템플릿으로 시작하고, 문서에 적은 다음 일정은 예약과 별개로 둡니다. 한줄 요약은 12월 10일에 문서와 따로 컬럼(`one_line_summary`)으로 두기로 했습니다.
+- **과거 이력과 복원 후 의견 연결:** 과거 의견의 수정 전 내용까지 재현할지, 복원한 문서에 표시가 없는 의견을 어떻게 다룰지 정해야 합니다. 제안: 불변 문서 기록과 현재 의견은 분리하고, 연결 없는 의견도 패널에 표시합니다. 삭제한 의견은 문서 복원만으로 되살리지 않습니다.
+- **활동 표시:** 의견·답글 활동의 히스토리 문구·아이콘을 정해야 합니다. 제안: 의견·답글은 문서 수정 기록과 구분해 보여 줍니다. 회의록 수정 알림은 보내지 않습니다(12월 10일 결정).
 - **상태 이름 맞추기:** 회의 내용(`transcripts.status`)은 아직 `PROCESSING`·`DONE`·`FAILED`입니다. 회의록과 같이 `PENDING`·`COMPLETED`로 맞출지 정해야 합니다. 제안: 맞춥니다.
 
 ### DB 규칙
