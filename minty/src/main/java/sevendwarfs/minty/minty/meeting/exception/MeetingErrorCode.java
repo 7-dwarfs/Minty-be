@@ -1,9 +1,9 @@
-package sevendwarfs.minty.minty.meeting.error;
+package sevendwarfs.minty.minty.meeting.exception;
 
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
-import sevendwarfs.minty.minty.common.error.ErrorCode;
+import sevendwarfs.minty.minty.common.exception.ErrorCode;
 
 @Getter
 @RequiredArgsConstructor

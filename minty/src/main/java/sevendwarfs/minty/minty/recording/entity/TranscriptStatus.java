@@ -1,4 +1,4 @@
-package sevendwarfs.minty.minty.transcript.entity;
+package sevendwarfs.minty.minty.recording.entity;
 
 public enum TranscriptStatus {
 

@@ -1,10 +1,10 @@
-package sevendwarfs.minty.minty.transcript.repository;
+package sevendwarfs.minty.minty.recording.repository;
 
 import java.util.List;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
-import sevendwarfs.minty.minty.transcript.entity.Transcript;
+import sevendwarfs.minty.minty.recording.entity.Transcript;
 
 public interface TranscriptRepository extends JpaRepository<Transcript, Long> {
 

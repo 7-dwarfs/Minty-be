@@ -1,4 +1,4 @@
-package sevendwarfs.minty.minty.transcript.entity;
+package sevendwarfs.minty.minty.recording.entity;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;

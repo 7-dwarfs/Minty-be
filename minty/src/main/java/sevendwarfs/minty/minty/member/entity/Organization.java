@@ -1,4 +1,4 @@
-package sevendwarfs.minty.minty.organization.entity;
+package sevendwarfs.minty.minty.member.entity;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;

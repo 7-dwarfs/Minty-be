@@ -1,4 +1,4 @@
-package sevendwarfs.minty.minty.transcript.entity;
+package sevendwarfs.minty.minty.recording.entity;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -16,7 +16,6 @@ import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import sevendwarfs.minty.minty.common.entity.BaseTimeEntity;
-import sevendwarfs.minty.minty.recording.entity.Recording;
 
 @Entity
 @Table(name = "transcripts", uniqueConstraints = {

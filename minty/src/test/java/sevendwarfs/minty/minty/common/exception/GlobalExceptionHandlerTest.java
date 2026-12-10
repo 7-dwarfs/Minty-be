@@ -1,4 +1,4 @@
-package sevendwarfs.minty.minty.common.error;
+package sevendwarfs.minty.minty.common.exception;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
@@ -27,9 +27,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@WebMvcTest(ApiExceptionHandlerTest.TestController.class)
-@Import(ApiExceptionHandlerTest.TestController.class)
-class ApiExceptionHandlerTest {
+@WebMvcTest(GlobalExceptionHandlerTest.TestController.class)
+@Import(GlobalExceptionHandlerTest.TestController.class)
+class GlobalExceptionHandlerTest {
 
     @Autowired
     private MockMvc mockMvc;

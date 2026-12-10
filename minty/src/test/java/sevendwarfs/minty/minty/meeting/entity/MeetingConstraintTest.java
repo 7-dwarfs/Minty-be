@@ -11,7 +11,7 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.annotation.Transactional;
 import sevendwarfs.minty.minty.member.entity.Member;
 import sevendwarfs.minty.minty.member.entity.MemberStatus;
-import sevendwarfs.minty.minty.organization.entity.Organization;
+import sevendwarfs.minty.minty.member.entity.Organization;
 
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static sevendwarfs.minty.minty.support.MeetingRecordFixtures.member;

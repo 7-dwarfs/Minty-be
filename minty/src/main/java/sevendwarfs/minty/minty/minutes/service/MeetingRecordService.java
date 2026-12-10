@@ -26,11 +26,11 @@ import sevendwarfs.minty.minty.minutes.dto.MeetingRecordResponseDTO.ViewerDTO;
 import sevendwarfs.minty.minty.minutes.entity.Minutes;
 import sevendwarfs.minty.minty.minutes.entity.MinutesStatus;
 import sevendwarfs.minty.minty.minutes.repository.MinutesRepository;
-import sevendwarfs.minty.minty.transcript.entity.Transcript;
-import sevendwarfs.minty.minty.transcript.entity.TranscriptSegment;
-import sevendwarfs.minty.minty.transcript.entity.TranscriptStatus;
-import sevendwarfs.minty.minty.transcript.repository.TranscriptRepository;
-import sevendwarfs.minty.minty.transcript.repository.TranscriptSegmentRepository;
+import sevendwarfs.minty.minty.recording.entity.Transcript;
+import sevendwarfs.minty.minty.recording.entity.TranscriptSegment;
+import sevendwarfs.minty.minty.recording.entity.TranscriptStatus;
+import sevendwarfs.minty.minty.recording.repository.TranscriptRepository;
+import sevendwarfs.minty.minty.recording.repository.TranscriptSegmentRepository;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 

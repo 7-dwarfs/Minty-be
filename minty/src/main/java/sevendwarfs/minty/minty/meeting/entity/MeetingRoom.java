@@ -14,7 +14,7 @@ import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import sevendwarfs.minty.minty.common.entity.BaseTimeEntity;
-import sevendwarfs.minty.minty.organization.entity.Organization;
+import sevendwarfs.minty.minty.member.entity.Organization;
 
 @Entity
 @Table(name = "meeting_rooms", uniqueConstraints = {

@@ -1,4 +1,4 @@
-package sevendwarfs.minty.minty.common.error;
+package sevendwarfs.minty.minty.common.exception;
 
 import org.springframework.http.HttpStatus;
 
