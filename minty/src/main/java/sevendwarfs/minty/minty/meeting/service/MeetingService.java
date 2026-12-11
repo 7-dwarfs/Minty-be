@@ -1,5 +1,6 @@
 package sevendwarfs.minty.minty.meeting.service;
 
+import java.time.LocalDateTime;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -32,11 +33,25 @@ public class MeetingService {
     // 회의를 예약한다. 회의와 호스트 참여자 행을 한 트랜잭션으로 저장한다.
     @Transactional
     public MeetingResponseDTO createMeeting(MeetingCreateRequestDTO request) {
-        // TODO(#33): 시간 순서, 회의실 시간 겹침, 수용 인원, 장소(회의실/외부 중 하나) 검증 추가
+        // 1. 시간 순서
+        checkTime(request.getStartAt(), request.getEndAt());
+
+        // 2. 장소: 회의실과 외부 장소 중 하나만
+        boolean hasRoom = request.getMeetingRoomId() != null;
+        boolean hasLocation = hasText(request.getLocation());
+        if (hasRoom == hasLocation) {
+            throw new BusinessException(MeetingErrorCode.MEETING_INVALID_PLACE);
+        }
+        // 상세 위치는 외부 회의일 때만 쓴다
+        if (hasRoom && request.getLocationDetail() != null) {
+            throw new BusinessException(MeetingErrorCode.MEETING_INVALID_PLACE);
+        }
 
         MeetingRoom meetingRoom = null;
-        if (request.getMeetingRoomId() != null) {
+        if (hasRoom) {
             meetingRoom = getMeetingRoom(request.getMeetingRoomId());
+            // 3. 수용 인원, 4. 회의실 시간 겹침
+            checkRoom(meetingRoom, request.getMaxParticipants(), request.getStartAt(), request.getEndAt(), null);
         }
 
         Meeting meeting = new Meeting(
@@ -64,12 +79,42 @@ public class MeetingService {
         Meeting meeting = getMeeting(meetingId);
         // TODO(#42): 주최자나 참석자만 수정할 수 있게 권한 확인
         checkChangeable(meeting);
-        // TODO(#33): 바뀐 시간·회의실·인원 검증 추가
+
+        // 바뀐 뒤의 값을 먼저 정한다. 보내지 않은 값은 지금 값을 쓴다.
+        LocalDateTime startAt = request.getStartAt() != null ? request.getStartAt() : meeting.getStartAt();
+        LocalDateTime endAt = request.getEndAt() != null ? request.getEndAt() : meeting.getEndAt();
+        int maxParticipants = request.getMaxParticipants() != null
+                ? request.getMaxParticipants() : meeting.getMaxParticipants();
+
+        // 1. 시간 순서
+        checkTime(startAt, endAt);
+
+        // 2. 장소: 회의실과 외부 장소를 동시에 보내면 안 된다
+        boolean changeToRoom = request.getMeetingRoomId() != null;
+        boolean changeToLocation = hasText(request.getLocation());
+        if (changeToRoom && changeToLocation) {
+            throw new BusinessException(MeetingErrorCode.MEETING_INVALID_PLACE);
+        }
+        if (changeToRoom && request.getLocationDetail() != null) {
+            throw new BusinessException(MeetingErrorCode.MEETING_INVALID_PLACE);
+        }
+
+        MeetingRoom meetingRoom = meeting.getMeetingRoom();
+        if (changeToRoom) {
+            meetingRoom = getMeetingRoom(request.getMeetingRoomId());
+        } else if (changeToLocation) {
+            meetingRoom = null;
+        }
+
+        // 3. 수용 인원, 4. 회의실 시간 겹침 (자기 자신은 빼고 확인)
+        if (meetingRoom != null) {
+            checkRoom(meetingRoom, maxParticipants, startAt, endAt, meeting.getId());
+        }
 
         // 장소를 바꾸는 경우: 회의실 ID가 오면 내부 회의, 외부 장소가 오면 외부 회의로 바꾼다
-        if (request.getMeetingRoomId() != null) {
-            meeting.changeToRoom(getMeetingRoom(request.getMeetingRoomId()));
-        } else if (request.getLocation() != null) {
+        if (changeToRoom) {
+            meeting.changeToRoom(meetingRoom);
+        } else if (changeToLocation) {
             meeting.changeToLocation(request.getLocation(), request.getLocationDetail());
         }
 
@@ -103,6 +148,29 @@ public class MeetingService {
     private MeetingRoom getMeetingRoom(Long meetingRoomId) {
         return meetingRoomRepository.findById(meetingRoomId)
                 .orElseThrow(() -> new BusinessException(MeetingErrorCode.MEETING_ROOM_NOT_FOUND));
+    }
+
+    // 종료 시각은 시작 시각보다 늦어야 한다
+    private void checkTime(LocalDateTime startAt, LocalDateTime endAt) {
+        if (!endAt.isAfter(startAt)) {
+            throw new BusinessException(MeetingErrorCode.MEETING_INVALID_TIME);
+        }
+    }
+
+    // 회의실의 수용 인원과 시간 겹침을 확인한다
+    private void checkRoom(MeetingRoom meetingRoom, int maxParticipants,
+                           LocalDateTime startAt, LocalDateTime endAt, Long excludeMeetingId) {
+        if (maxParticipants > meetingRoom.getCapacity()) {
+            throw new BusinessException(MeetingErrorCode.MEETING_EXCEEDS_ROOM_CAPACITY);
+        }
+        if (meetingRepository.existsOverlappingMeeting(meetingRoom.getId(), startAt, endAt, excludeMeetingId)) {
+            throw new BusinessException(MeetingErrorCode.MEETING_ROOM_TIME_CONFLICT);
+        }
+    }
+
+    // 값이 있고 공백만 있는 게 아닌지 확인한다
+    private boolean hasText(String value) {
+        return value != null && !value.isBlank();
     }
 
     // 끝났거나 취소된 회의는 수정·취소할 수 없다
