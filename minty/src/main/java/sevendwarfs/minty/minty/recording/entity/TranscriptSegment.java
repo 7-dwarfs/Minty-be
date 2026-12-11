@@ -21,7 +21,7 @@ import org.hibernate.annotations.UpdateTimestamp;
 /**
  * 발화 하나(STT 구간별 텍스트)입니다. transcript_segments 테이블.
  * 녹음 시작부터의 위치(startMs~endMs)와 텍스트를 저장합니다. MVP는 화자를 나누지 않아 화자 정보가 없습니다.
- * AI 회의록은 변환이 끝난 회의 내용의 발화를 startMs 순으로 읽어 만듭니다.
+ * 경과 시간 표시와 키워드 검색에 씁니다.
  */
 @Entity
 @Table(name = "transcript_segments", indexes = {

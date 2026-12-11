@@ -20,7 +20,7 @@ import sevendwarfs.minty.minty.meeting.entity.Meeting;
 
 /**
  * 회의 녹음 파일입니다. recordings 테이블.
- * 파일 자체가 아니라 저장 위치(filePath)와 길이(초)를 저장하며, 한 회의에 여러 녹음이 있을 수 있습니다.
+ * 파일 자체가 아니라 저장 위치(filePath)와 길이(초)를 저장합니다. 회의당 녹음 개수는 아직 정하지 않았습니다(ERD 6절).
  */
 @Entity
 @Table(name = "recordings")

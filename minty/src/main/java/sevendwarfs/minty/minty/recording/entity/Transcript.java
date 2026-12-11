@@ -52,7 +52,7 @@ public class Transcript {
     @Column(nullable = false)
     private LocalDateTime updatedAt;
 
-    // 변환을 시작할 때 만든다. 상태는 PROCESSING으로 시작한다.
+    // 상태는 PROCESSING으로 시작한다. DB 기본값이 없어 정한 가정이다(ERD 6절).
     @Builder
     private Transcript(Recording recording) {
         this.recording = recording;
