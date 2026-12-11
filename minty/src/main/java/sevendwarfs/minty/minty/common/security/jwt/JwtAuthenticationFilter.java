@@ -1,28 +1,25 @@
 package sevendwarfs.minty.minty.common.security.jwt;
 
+import io.jsonwebtoken.Claims;
+import io.jsonwebtoken.JwtException;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpHeaders;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.stereotype.Component;
-import org.springframework.util.StringUtils;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
 import java.util.Collections;
 
-@Component
+@RequiredArgsConstructor
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     private final JwtTokenProvider jwtTokenProvider;
-
-    public JwtAuthenticationFilter(JwtTokenProvider jwtTokenProvider) {
-        this.jwtTokenProvider = jwtTokenProvider;
-    }
 
     @Override
     protected void doFilterInternal(
@@ -30,33 +27,25 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             HttpServletResponse response,
             FilterChain filterChain
     ) throws ServletException, IOException {
-        String accessToken = resolveAccessToken(request);
+        String bearerToken = request.getHeader(HttpHeaders.AUTHORIZATION);
+        String accessToken = jwtTokenProvider.resolveToken(bearerToken);
 
         if (accessToken != null
-                && SecurityContextHolder.getContext().getAuthentication() == null
-                && jwtTokenProvider.validateToken(accessToken)) {
-            Long memberId = jwtTokenProvider.getMemberId(accessToken);
-            Authentication authentication = new UsernamePasswordAuthenticationToken(
-                    memberId,
-                    null,
-                    Collections.emptyList()
-            );
+                && SecurityContextHolder.getContext().getAuthentication() == null) {
+            try {
+                Claims claims = jwtTokenProvider.parseClaims(accessToken);
+                Long memberId = jwtTokenProvider.getMemberId(claims);
+                Authentication authentication = new UsernamePasswordAuthenticationToken(
+                        memberId,
+                        null,
+                        Collections.emptyList()
+                );
 
-            SecurityContextHolder.getContext().setAuthentication(authentication);
+                SecurityContextHolder.getContext().setAuthentication(authentication);
+            } catch (JwtException | IllegalArgumentException exception) {
+            }
         }
 
         filterChain.doFilter(request, response);
-    }
-
-    private String resolveAccessToken(HttpServletRequest request) {
-        String authorizationHeader = request.getHeader(HttpHeaders.AUTHORIZATION);
-
-        if (!StringUtils.hasText(authorizationHeader)
-                || !authorizationHeader.startsWith(JwtTokenProvider.BEARER_PREFIX)) {
-            return null;
-        }
-
-        String accessToken = authorizationHeader.substring(JwtTokenProvider.BEARER_PREFIX.length());
-        return StringUtils.hasText(accessToken) ? accessToken : null;
     }
 }
