@@ -93,11 +93,10 @@
 sevendwarfs.minty.minty
 ├─ MintyApplication.java
 ├─ common                 여러 도메인이 함께 쓰는 것
-│  ├─ config             공통 설정 (Swagger, AI, JPA Auditing 등)
+│  ├─ config             공통 설정 (Swagger, AI 등)
 │  ├─ security           로그인 사용자 식별 (CurrentUserResolver)
 │  ├─ exception          공통 예외 응답 (GlobalExceptionHandler. ErrorCode, BusinessException은 아직 main에 없음)
-│  ├─ dto                ApiResponse, PageResponseDTO (아직 main에 없음)
-│  └─ entity             BaseTimeEntity, 생성·수정 시각 (아직 main에 없음)
+│  └─ dto                ApiResponse, PageResponseDTO (아직 main에 없음)
 ├─ meeting                도메인 하나 (필요한 레이어만 둡니다)
 │  ├─ controller
 │  ├─ service
@@ -111,7 +110,8 @@ sevendwarfs.minty.minty
 ```
 
 - `common`의 `config`, `security`, `exception`과 도메인의 레이어 폴더는 main의 아키텍처 구조(README의 "아키텍처")에 있는 그대로입니다.
-- 이 문서가 정한 공통 클래스(`ApiResponse`, `PageResponseDTO`, `BaseTimeEntity`, `ErrorCode`, `BusinessException`)와 도메인 에러 코드는 아직 main에 없습니다. 처음 만드는 사람이 위 위치(`common.dto`, `common.entity`, `common.exception`, 도메인의 `exception`)에 만듭니다.
+- 이 문서가 정한 공통 클래스(`ApiResponse`, `PageResponseDTO`, `ErrorCode`, `BusinessException`)와 도메인 에러 코드는 아직 main에 없습니다. 처음 만드는 사람이 위 위치(`common.dto`, `common.exception`, 도메인의 `exception`)에 만듭니다.
+- 엔티티는 `common`에 두지 않습니다. 모든 엔티티는 자기 도메인 패키지의 `entity`에 둡니다.
 
 ### 도메인 패키지
 
@@ -176,7 +176,8 @@ main의 아키텍처 구조(README의 "아키텍처")에 있는 도메인 패키
 - ID는 `@Id @GeneratedValue(strategy = GenerationType.IDENTITY) private Long id;`입니다.
 - `@ManyToOne`과 `@OneToOne`에는 항상 `fetch = FetchType.LAZY`를 씁니다. `@OneToMany`(양방향)는 꼭 필요할 때만 만듭니다.
 - enum 컬럼은 `@Enumerated(EnumType.STRING)`입니다. `ORDINAL`은 enum 순서가 바뀌면 저장된 값의 뜻이 바뀝니다.
-- 생성·수정 시각은 `BaseTimeEntity`(`createdAt`, `updatedAt`, JPA Auditing)를 상속해서 얻습니다. `common.config`에 `@EnableJpaAuditing`을 한 번 붙입니다.
+- 생성·수정 시각은 엔티티마다 둡니다. `createdAt`에는 `@CreationTimestamp`와 `@Column(nullable = false, updatable = false)`를, `updatedAt`에는 `@UpdateTimestamp`와 `@Column(nullable = false)`를 붙입니다. 시각은 서버 시간대(Asia/Seoul) 기준입니다.
+- 시각 필드를 모은 공통 부모 클래스는 만들지 않습니다. 엔티티를 `common`에 두지 않기 때문입니다.
 
 ### DTO
 
@@ -392,7 +393,7 @@ public enum MeetingErrorCode implements ErrorCode {
 @Table(name = "meetings")
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
-public class Meeting extends BaseTimeEntity {
+public class Meeting {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -411,6 +412,14 @@ public class Meeting extends BaseTimeEntity {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "host_id", nullable = false)
     private Member host;
+
+    @CreationTimestamp
+    @Column(nullable = false, updatable = false)
+    private LocalDateTime createdAt;
+
+    @UpdateTimestamp
+    @Column(nullable = false)
+    private LocalDateTime updatedAt;
 
     public static Meeting create(Member host, String title, LocalDateTime startAt) {
         Meeting meeting = new Meeting();
