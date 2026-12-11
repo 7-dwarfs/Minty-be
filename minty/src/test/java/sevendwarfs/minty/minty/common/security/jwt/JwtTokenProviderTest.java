@@ -16,11 +16,13 @@ import java.time.Instant;
 import java.util.Date;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatNoException;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class JwtTokenProviderTest {
 
     private static final String TEST_SECRET = "01234567890123456789012345678901안녕하세요Minty입니다";
+    private static final long TEST_ACCESS_TOKEN_EXPIRATION_MILLIS = 60_000L;
 
     private SecretKey secretKey;
     private JwtTokenProvider jwtTokenProvider;
@@ -28,7 +30,33 @@ class JwtTokenProviderTest {
     @BeforeEach
     void setUp() {
         secretKey = Keys.hmacShaKeyFor(TEST_SECRET.getBytes(StandardCharsets.UTF_8));
-        jwtTokenProvider = new JwtTokenProvider(TEST_SECRET);
+        jwtTokenProvider = new JwtTokenProvider(TEST_SECRET, TEST_ACCESS_TOKEN_EXPIRATION_MILLIS);
+    }
+
+    @Test
+    @DisplayName("회원 ID로 서명된 Access Token을 생성한다")
+    void createAccessTokenCreatesSignedToken() {
+        // given
+        Long memberId = 15L;
+
+        // when
+        String accessToken = jwtTokenProvider.createAccessToken(memberId);
+
+        // then
+        Claims claims = jwtTokenProvider.parseClaims(accessToken);
+        assertThat(claims.getSubject()).isEqualTo("15");
+        assertThat(claims.getIssuedAt()).isNotNull();
+        assertThat(claims.getExpiration()).isAfter(claims.getIssuedAt());
+        assertThat(claims.getExpiration().getTime() - claims.getIssuedAt().getTime())
+                .isEqualTo(TEST_ACCESS_TOKEN_EXPIRATION_MILLIS);
+    }
+
+    @Test
+    @DisplayName("회원 ID가 null이면 Access Token을 생성하지 않는다")
+    void createAccessTokenRejectsNullMemberId() {
+        // when & then
+        assertThatThrownBy(() -> jwtTokenProvider.createAccessToken(null))
+                .isInstanceOf(NullPointerException.class);
     }
 
     @Test
@@ -72,6 +100,7 @@ class JwtTokenProviderTest {
 
         // then
         assertThat(memberId).isEqualTo(15L);
+        assertThatNoException().isThrownBy(() -> jwtTokenProvider.validateClaims(claims));
     }
 
     @Test
@@ -113,6 +142,22 @@ class JwtTokenProviderTest {
     }
 
     @Test
+    @DisplayName("필수 발급 및 만료 클레임이 없으면 검증에 실패한다")
+    void validateClaimsRejectsMissingIssuedAt() {
+        // given
+        String token = Jwts.builder()
+                .subject("15")
+                .expiration(Date.from(Instant.now().plusSeconds(60)))
+                .signWith(secretKey)
+                .compact();
+        Claims claims = jwtTokenProvider.parseClaims(token);
+
+        // when & then
+        assertThatThrownBy(() -> jwtTokenProvider.validateClaims(claims))
+                .isInstanceOf(MalformedJwtException.class);
+    }
+
+    @Test
     @DisplayName("sub가 숫자가 아니면 예외가 발생한다")
     void getMemberIdRejectsNonNumericSubject() {
         // given
@@ -127,6 +172,7 @@ class JwtTokenProviderTest {
     private String createToken(SecretKey signingKey, String subject, Instant expiration) {
         return Jwts.builder()
                 .subject(subject)
+                .issuedAt(Date.from(Instant.now()))
                 .expiration(Date.from(expiration))
                 .signWith(signingKey)
                 .compact();
