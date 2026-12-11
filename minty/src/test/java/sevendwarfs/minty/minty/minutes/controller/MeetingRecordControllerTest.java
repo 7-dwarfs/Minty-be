@@ -10,10 +10,6 @@ import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import sevendwarfs.minty.minty.common.dto.ResponseMessage;
-import sevendwarfs.minty.minty.common.exception.BusinessException;
-import sevendwarfs.minty.minty.meeting.entity.MeetingStatus;
-import sevendwarfs.minty.minty.meeting.entity.ParticipantRole;
-import sevendwarfs.minty.minty.meeting.exception.MeetingErrorCode;
 import sevendwarfs.minty.minty.minutes.dto.MeetingRecordResponseDTO;
 import sevendwarfs.minty.minty.minutes.dto.MeetingRecordResponseDTO.MeetingDTO;
 import sevendwarfs.minty.minty.minutes.dto.MeetingRecordResponseDTO.MinutesDTO;
@@ -22,6 +18,8 @@ import sevendwarfs.minty.minty.minutes.dto.MeetingRecordResponseDTO.ParticipantN
 import sevendwarfs.minty.minty.minutes.dto.MeetingRecordResponseDTO.TranscriptDTO;
 import sevendwarfs.minty.minty.minutes.dto.MeetingRecordResponseDTO.ViewerDTO;
 import sevendwarfs.minty.minty.minutes.entity.MinutesStatus;
+import sevendwarfs.minty.minty.minutes.exception.MinutesErrorCode;
+import sevendwarfs.minty.minty.minutes.exception.MinutesException;
 import sevendwarfs.minty.minty.minutes.service.MeetingRecordService;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -30,8 +28,8 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
-import static sevendwarfs.minty.minty.support.MeetingRecordFixtures.START_AT;
-import static sevendwarfs.minty.minty.support.MeetingRecordFixtures.minutesDocument;
+import static sevendwarfs.minty.minty.minutes.support.MeetingRecordFixtures.START_AT;
+import static sevendwarfs.minty.minty.minutes.support.MeetingRecordFixtures.minutesDocument;
 
 @WebMvcTest(MeetingRecordController.class)
 class MeetingRecordControllerTest {
@@ -47,9 +45,9 @@ class MeetingRecordControllerTest {
     void findMeetingRecord_success() throws Exception {
         // given
         ParticipantNameDTO host = new ParticipantNameDTO(100L, "홍길동");
-        MeetingDTO meeting = new MeetingDTO(10L, "주간 회의", MeetingStatus.ENDED,
+        MeetingDTO meeting = new MeetingDTO(10L, "주간 회의", "ENDED",
                 START_AT, START_AT.plusHours(1), null, null, "진행 상황 공유", host,
-                List.of(new ParticipantDTO(100L, "홍길동", ParticipantRole.HOST, START_AT)));
+                List.of(new ParticipantDTO(100L, "홍길동", "HOST", START_AT)));
         MinutesDTO minutes = new MinutesDTO(MinutesStatus.COMPLETED,
                 JsonMapper.builder().build().readTree(minutesDocument()),
                 3, host, START_AT.plusHours(1));
@@ -78,11 +76,11 @@ class MeetingRecordControllerTest {
     }
 
     @ParameterizedTest
-    @EnumSource(MeetingErrorCode.class)
+    @EnumSource(value = MinutesErrorCode.class, names = {"MEETING_NOT_FOUND", "MEETING_ACCESS_DENIED"})
     @DisplayName("403과 404는 공통 실패 응답 형식으로 반환한다")
-    void findMeetingRecord_businessFailure(MeetingErrorCode code) throws Exception {
+    void findMeetingRecord_businessFailure(MinutesErrorCode code) throws Exception {
         // given
-        given(meetingRecordService.findMeetingRecord(10L, 1L)).willThrow(new BusinessException(code));
+        given(meetingRecordService.findMeetingRecord(10L, 1L)).willThrow(new MinutesException(code));
 
         // when & then
         mockMvc.perform(get("/api/meetings/10/minutes").header("X-Member-Id", 1L))

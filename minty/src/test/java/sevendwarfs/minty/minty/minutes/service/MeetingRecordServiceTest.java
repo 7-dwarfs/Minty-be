@@ -10,27 +10,27 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import sevendwarfs.minty.minty.common.exception.BusinessException;
 import sevendwarfs.minty.minty.meeting.entity.InviteStatus;
 import sevendwarfs.minty.minty.meeting.entity.Meeting;
 import sevendwarfs.minty.minty.meeting.entity.MeetingParticipant;
+import sevendwarfs.minty.minty.meeting.entity.MeetingStatus;
 import sevendwarfs.minty.minty.meeting.entity.ParticipantRole;
-import sevendwarfs.minty.minty.meeting.exception.MeetingErrorCode;
-import sevendwarfs.minty.minty.meeting.service.MeetingAccessService;
-import sevendwarfs.minty.minty.meeting.service.MeetingAccessService.AccessibleMeeting;
 import sevendwarfs.minty.minty.member.entity.Member;
 import sevendwarfs.minty.minty.member.entity.MemberStatus;
 import sevendwarfs.minty.minty.minutes.dto.MeetingRecordResponseDTO;
 import sevendwarfs.minty.minty.minutes.dto.MeetingRecordResponseDTO.MinutesDTO;
 import sevendwarfs.minty.minty.minutes.entity.Minutes;
 import sevendwarfs.minty.minty.minutes.entity.MinutesStatus;
+import sevendwarfs.minty.minty.minutes.exception.MinutesErrorCode;
+import sevendwarfs.minty.minty.minutes.exception.MinutesException;
+import sevendwarfs.minty.minty.minutes.repository.MeetingRecordSegmentRepository;
+import sevendwarfs.minty.minty.minutes.repository.MeetingRecordTranscriptRepository;
 import sevendwarfs.minty.minty.minutes.repository.MinutesRepository;
+import sevendwarfs.minty.minty.minutes.service.MinutesAccessService.AccessibleMeeting;
 import sevendwarfs.minty.minty.recording.entity.Recording;
 import sevendwarfs.minty.minty.recording.entity.Transcript;
 import sevendwarfs.minty.minty.recording.entity.TranscriptSegment;
 import sevendwarfs.minty.minty.recording.entity.TranscriptStatus;
-import sevendwarfs.minty.minty.recording.repository.TranscriptRepository;
-import sevendwarfs.minty.minty.recording.repository.TranscriptSegmentRepository;
 import tools.jackson.databind.json.JsonMapper;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -40,24 +40,28 @@ import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
-import static sevendwarfs.minty.minty.support.MeetingRecordFixtures.START_AT;
-import static sevendwarfs.minty.minty.support.MeetingRecordFixtures.meeting;
-import static sevendwarfs.minty.minty.support.MeetingRecordFixtures.member;
-import static sevendwarfs.minty.minty.support.MeetingRecordFixtures.minutesDocument;
-import static sevendwarfs.minty.minty.support.MeetingRecordFixtures.participant;
-import static sevendwarfs.minty.minty.support.MeetingRecordFixtures.withId;
+import static sevendwarfs.minty.minty.minutes.support.MeetingRecordFixtures.START_AT;
+import static sevendwarfs.minty.minty.minutes.support.MeetingRecordFixtures.meeting;
+import static sevendwarfs.minty.minty.minutes.support.MeetingRecordFixtures.member;
+import static sevendwarfs.minty.minty.minutes.support.MeetingRecordFixtures.minutes;
+import static sevendwarfs.minty.minty.minutes.support.MeetingRecordFixtures.minutesDocument;
+import static sevendwarfs.minty.minty.minutes.support.MeetingRecordFixtures.participant;
+import static sevendwarfs.minty.minty.minutes.support.MeetingRecordFixtures.recording;
+import static sevendwarfs.minty.minty.minutes.support.MeetingRecordFixtures.segment;
+import static sevendwarfs.minty.minty.minutes.support.MeetingRecordFixtures.transcript;
+import static sevendwarfs.minty.minty.minutes.support.MeetingRecordFixtures.withId;
 
 @ExtendWith(MockitoExtension.class)
 class MeetingRecordServiceTest {
 
     @Mock
-    private MeetingAccessService meetingAccessService;
+    private MinutesAccessService minutesAccessService;
 
     @Mock
-    private TranscriptRepository transcriptRepository;
+    private MeetingRecordTranscriptRepository transcriptRepository;
 
     @Mock
-    private TranscriptSegmentRepository transcriptSegmentRepository;
+    private MeetingRecordSegmentRepository transcriptSegmentRepository;
 
     @Mock
     private MinutesRepository minutesRepository;
@@ -69,10 +73,10 @@ class MeetingRecordServiceTest {
 
     @BeforeEach
     void setUp() {
-        meetingRecordService = new MeetingRecordService(meetingAccessService, transcriptRepository,
+        meetingRecordService = new MeetingRecordService(minutesAccessService, transcriptRepository,
                 transcriptSegmentRepository, minutesRepository, JsonMapper.builder().build());
         Member member = withId(member("host", "홍길동", null, MemberStatus.ACTIVE), 1L);
-        meeting = withId(meeting(member, "service-test"), 10L);
+        meeting = withId(meeting(member, null, MeetingStatus.ENDED), 10L);
         host = withId(participant(meeting, member, ParticipantRole.HOST, InviteStatus.ACCEPTED), 100L);
     }
 
@@ -81,14 +85,14 @@ class MeetingRecordServiceTest {
     void findMeetingRecord_success() {
         // given
         givenAccess(List.of(host));
-        Recording recording = withId(Recording.create(meeting, "recording/test.wav", 60), 20L);
-        Transcript transcript = withId(Transcript.create(recording, TranscriptStatus.DONE), 30L);
+        Recording recording = withId(recording(meeting, "recording/test.wav"), 20L);
+        Transcript transcript = withId(transcript(recording, TranscriptStatus.DONE), 30L);
         TranscriptSegment segment = withId(
-                TranscriptSegment.create(transcript, 0, 1000, "진행 상황 공유"), 40L);
-        Minutes minutes = withId(Minutes.create(meeting, MinutesStatus.COMPLETED, minutesDocument(), host), 50L);
-        given(transcriptRepository.findRecordTranscripts(10L)).willReturn(List.of(transcript));
-        given(transcriptSegmentRepository.findRecordSegments(List.of(30L))).willReturn(List.of(segment));
-        given(minutesRepository.findByMeetingId(10L)).willReturn(Optional.of(minutes));
+                segment(transcript, 0, 1000, "진행 상황 공유"), 40L);
+        Minutes saved = withId(minutes(meeting, MinutesStatus.COMPLETED, minutesDocument(), host), 50L);
+        given(transcriptRepository.findAllWithRecordingByMeetingId(10L)).willReturn(List.of(transcript));
+        given(transcriptSegmentRepository.findAllByTranscriptIds(List.of(30L))).willReturn(List.of(segment));
+        given(minutesRepository.findByMeetingId(10L)).willReturn(Optional.of(saved));
 
         // when
         MeetingRecordResponseDTO response = meetingRecordService.findMeetingRecord(10L, 1L);
@@ -101,7 +105,7 @@ class MeetingRecordServiceTest {
         assertThat(response.getMeeting().getHost().getParticipantId()).isEqualTo(100L);
         assertThat(response.getMeeting().getHost().getName()).isEqualTo("홍길동");
         assertThat(response.getMeeting().getParticipants()).hasSize(1);
-        assertThat(response.getTranscript().getStatus()).isEqualTo(TranscriptStatus.DONE);
+        assertThat(response.getTranscript().getStatus()).isEqualTo("DONE");
         assertThat(response.getTranscript().getSegments()).singleElement().satisfies(result -> {
             assertThat(result.getSegmentId()).isEqualTo(40L);
             assertThat(result.getRecordingId()).isEqualTo(20L);
@@ -122,15 +126,15 @@ class MeetingRecordServiceTest {
     }
 
     @ParameterizedTest
-    @EnumSource(value = MeetingErrorCode.class, names = {"MEETING_NOT_FOUND", "MEETING_ACCESS_DENIED"})
+    @EnumSource(value = MinutesErrorCode.class, names = {"MEETING_NOT_FOUND", "MEETING_ACCESS_DENIED"})
     @DisplayName("회의가 없거나 참여자가 아니면 권한 서비스의 예외를 전달한다")
-    void findMeetingRecord_accessFailure(MeetingErrorCode code) {
+    void findMeetingRecord_accessFailure(MinutesErrorCode code) {
         // given
-        given(meetingAccessService.findAccessibleMeeting(10L, 1L)).willThrow(new BusinessException(code));
+        given(minutesAccessService.findAccessibleMeeting(10L, 1L)).willThrow(new MinutesException(code));
 
         // when & then
         assertThatThrownBy(() -> meetingRecordService.findMeetingRecord(10L, 1L))
-                .isInstanceOfSatisfying(BusinessException.class,
+                .isInstanceOfSatisfying(MinutesException.class,
                         exception -> assertThat(exception.getErrorCode()).isEqualTo(code));
         verifyNoInteractions(transcriptRepository, transcriptSegmentRepository, minutesRepository);
     }
@@ -141,9 +145,9 @@ class MeetingRecordServiceTest {
     void findMeetingRecord_minutesNotDone(MinutesStatus status) {
         // given
         givenAccess(List.of(host));
-        given(transcriptRepository.findRecordTranscripts(10L)).willReturn(List.of());
+        given(transcriptRepository.findAllWithRecordingByMeetingId(10L)).willReturn(List.of());
         given(minutesRepository.findByMeetingId(10L))
-                .willReturn(Optional.of(Minutes.create(meeting, status, minutesDocument(), host)));
+                .willReturn(Optional.of(minutes(meeting, status, minutesDocument(), host)));
 
         // when
         MeetingRecordResponseDTO record = meetingRecordService.findMeetingRecord(10L, 1L);
@@ -163,7 +167,7 @@ class MeetingRecordServiceTest {
     void findMeetingRecord_noContent() {
         // given
         givenAccess(List.of(host));
-        given(transcriptRepository.findRecordTranscripts(10L)).willReturn(List.of());
+        given(transcriptRepository.findAllWithRecordingByMeetingId(10L)).willReturn(List.of());
         given(minutesRepository.findByMeetingId(10L)).willReturn(Optional.empty());
 
         // when
@@ -184,20 +188,20 @@ class MeetingRecordServiceTest {
     void findMeetingRecord_transcriptNotDone(TranscriptStatus status) {
         // given
         givenAccess(List.of(host));
-        Recording first = withId(Recording.create(meeting, "recording/first.wav", 60), 20L);
-        Recording second = withId(Recording.create(meeting, "recording/second.wav", 60), 21L);
-        given(transcriptRepository.findRecordTranscripts(10L)).willReturn(List.of(
-                withId(Transcript.create(first, TranscriptStatus.DONE), 30L),
-                withId(Transcript.create(second, status), 31L)));
+        Recording first = withId(recording(meeting, "recording/first.wav"), 20L);
+        Recording second = withId(recording(meeting, "recording/second.wav"), 21L);
+        given(transcriptRepository.findAllWithRecordingByMeetingId(10L)).willReturn(List.of(
+                withId(transcript(first, TranscriptStatus.DONE), 30L),
+                withId(transcript(second, status), 31L)));
         given(minutesRepository.findByMeetingId(10L)).willReturn(Optional.empty());
 
         // when
         MeetingRecordResponseDTO response = meetingRecordService.findMeetingRecord(10L, 1L);
 
         // then
-        assertThat(response.getTranscript().getStatus()).isEqualTo(status);
+        assertThat(response.getTranscript().getStatus()).isEqualTo(status.name());
         assertThat(response.getTranscript().getSegments()).isNull();
-        verify(transcriptSegmentRepository, never()).findRecordSegments(anyList());
+        verify(transcriptSegmentRepository, never()).findAllByTranscriptIds(anyList());
     }
 
     @Test
@@ -205,18 +209,18 @@ class MeetingRecordServiceTest {
     void findMeetingRecord_processingPrecedesFailed() {
         // given
         givenAccess(List.of(host));
-        Recording first = withId(Recording.create(meeting, "recording/first.wav", 60), 20L);
-        Recording second = withId(Recording.create(meeting, "recording/second.wav", 60), 21L);
-        given(transcriptRepository.findRecordTranscripts(10L)).willReturn(List.of(
-                withId(Transcript.create(first, TranscriptStatus.FAILED), 30L),
-                withId(Transcript.create(second, TranscriptStatus.PROCESSING), 31L)));
+        Recording first = withId(recording(meeting, "recording/first.wav"), 20L);
+        Recording second = withId(recording(meeting, "recording/second.wav"), 21L);
+        given(transcriptRepository.findAllWithRecordingByMeetingId(10L)).willReturn(List.of(
+                withId(transcript(first, TranscriptStatus.FAILED), 30L),
+                withId(transcript(second, TranscriptStatus.PROCESSING), 31L)));
         given(minutesRepository.findByMeetingId(10L)).willReturn(Optional.empty());
 
         // when
         MeetingRecordResponseDTO response = meetingRecordService.findMeetingRecord(10L, 1L);
 
         // then
-        assertThat(response.getTranscript().getStatus()).isEqualTo(TranscriptStatus.PROCESSING);
+        assertThat(response.getTranscript().getStatus()).isEqualTo("PROCESSING");
         assertThat(response.getTranscript().getSegments()).isNull();
     }
 
@@ -233,7 +237,7 @@ class MeetingRecordServiceTest {
                 withId(participant(meeting, unknown, ParticipantRole.ATTENDEE, InviteStatus.ACCEPTED), 102L),
                 withId(participant(meeting, withdrawn, ParticipantRole.ATTENDEE, InviteStatus.ACCEPTED), 103L),
                 withId(participant(meeting, pending, ParticipantRole.ATTENDEE, InviteStatus.PENDING), 104L)));
-        given(transcriptRepository.findRecordTranscripts(10L)).willReturn(List.of());
+        given(transcriptRepository.findAllWithRecordingByMeetingId(10L)).willReturn(List.of());
         given(minutesRepository.findByMeetingId(10L)).willReturn(Optional.empty());
 
         // when
@@ -253,9 +257,9 @@ class MeetingRecordServiceTest {
         MeetingParticipant attendee = withId(
                 participant(meeting, withdrawn, ParticipantRole.ATTENDEE, InviteStatus.ACCEPTED), 101L);
         givenAccess(List.of(host, attendee));
-        given(transcriptRepository.findRecordTranscripts(10L)).willReturn(List.of());
-        Minutes minutes = withId(Minutes.create(meeting, MinutesStatus.COMPLETED, minutesDocument(), attendee), 50L);
-        given(minutesRepository.findByMeetingId(10L)).willReturn(Optional.of(minutes));
+        given(transcriptRepository.findAllWithRecordingByMeetingId(10L)).willReturn(List.of());
+        Minutes saved = withId(minutes(meeting, MinutesStatus.COMPLETED, minutesDocument(), attendee), 50L);
+        given(minutesRepository.findByMeetingId(10L)).willReturn(Optional.of(saved));
 
         // when
         MeetingRecordResponseDTO response = meetingRecordService.findMeetingRecord(10L, 1L);
@@ -271,11 +275,11 @@ class MeetingRecordServiceTest {
         Member member = withId(member("attendee", null, "김철수", MemberStatus.ACTIVE), 2L);
         MeetingParticipant attendee = withId(
                 participant(meeting, member, ParticipantRole.ATTENDEE, InviteStatus.ACCEPTED), 101L);
-        given(meetingAccessService.findAccessibleMeeting(10L, 2L))
+        given(minutesAccessService.findAccessibleMeeting(10L, 2L))
                 .willReturn(new AccessibleMeeting(meeting, List.of(host, attendee), attendee));
         given(minutesRepository.findByMeetingId(10L))
-                .willReturn(Optional.of(Minutes.create(meeting, MinutesStatus.COMPLETED, minutesDocument(), null)));
-        given(transcriptRepository.findRecordTranscripts(10L)).willReturn(List.of());
+                .willReturn(Optional.of(minutes(meeting, MinutesStatus.COMPLETED, minutesDocument(), null)));
+        given(transcriptRepository.findAllWithRecordingByMeetingId(10L)).willReturn(List.of());
 
         // when
         MeetingRecordResponseDTO response = meetingRecordService.findMeetingRecord(10L, 2L);
@@ -288,7 +292,7 @@ class MeetingRecordServiceTest {
     }
 
     private void givenAccess(List<MeetingParticipant> participants) {
-        given(meetingAccessService.findAccessibleMeeting(10L, 1L))
+        given(minutesAccessService.findAccessibleMeeting(10L, 1L))
                 .willReturn(new AccessibleMeeting(meeting, participants, host));
     }
 }
