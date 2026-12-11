@@ -96,7 +96,8 @@ README의 구조에 더해 다음을 지킵니다.
 - 도메인 패키지에는 필요한 레이어만 둡니다. 엔티티의 enum은 그 엔티티와 같은 `entity`에 둡니다.
 - 외부 서비스 연동(지도 API, STT, AI 요약 등)은 필요할 때만 도메인의 `integration`에 둡니다.
 - 도메인 에러 코드(예: `MeetingErrorCode`)가 생기면 도메인의 `exception`에 둡니다.
-- 이 문서가 정한 공통 클래스(`ApiResponse`, `PageResponseDTO`, `ErrorCode`, `BusinessException`)와 도메인 에러 코드는 아직 main에 없습니다. 처음 만드는 사람이 `common.dto`, `common.exception`, 도메인의 `exception`에 만듭니다.
+- 이 문서가 정한 공통 클래스 중 `common.dto`의 `ApiResponse`(응답 메시지 enum `ResponseMessage` 포함)와 `common.exception`의 `GlobalExceptionHandler`는 main에 있습니다.
+- `PageResponseDTO`, `ErrorCode`, `BusinessException`과 도메인 에러 코드는 아직 main에 없습니다. 처음 만드는 사람이 `common.dto`, `common.exception`, 도메인의 `exception`에 만듭니다.
 - 엔티티는 `common`에 두지 않습니다. 모든 엔티티는 자기 도메인 패키지의 `entity`에 둡니다.
 
 ### 도메인 패키지
