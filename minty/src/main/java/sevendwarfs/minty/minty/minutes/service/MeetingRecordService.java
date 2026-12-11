@@ -15,13 +15,17 @@ import sevendwarfs.minty.minty.minutes.dto.MeetingRecordResponseDTO.ParticipantN
 import sevendwarfs.minty.minty.minutes.dto.MeetingRecordResponseDTO.SegmentDTO;
 import sevendwarfs.minty.minty.minutes.dto.MeetingRecordResponseDTO.TranscriptDTO;
 import sevendwarfs.minty.minty.minutes.dto.MeetingRecordResponseDTO.ViewerDTO;
+import sevendwarfs.minty.minty.meeting.entity.Meeting;
+import sevendwarfs.minty.minty.meeting.entity.MeetingParticipant;
+import sevendwarfs.minty.minty.meeting.entity.ParticipantRole;
+import sevendwarfs.minty.minty.member.entity.Member;
 import sevendwarfs.minty.minty.minutes.entity.Minutes;
 import sevendwarfs.minty.minty.minutes.entity.MinutesStatus;
-import sevendwarfs.minty.minty.minutes.repository.MeetingRecordQueryRepository;
-import sevendwarfs.minty.minty.minutes.repository.MeetingRecordRows.MeetingRow;
-import sevendwarfs.minty.minty.minutes.repository.MeetingRecordRows.ParticipantRow;
-import sevendwarfs.minty.minty.minutes.repository.MeetingRecordRows.TranscriptRow;
+import sevendwarfs.minty.minty.minutes.repository.MeetingRecordSegmentRepository;
+import sevendwarfs.minty.minty.minutes.repository.MeetingRecordTranscriptRepository;
 import sevendwarfs.minty.minty.minutes.repository.MinutesRepository;
+import sevendwarfs.minty.minty.recording.entity.Transcript;
+import sevendwarfs.minty.minty.recording.entity.TranscriptStatus;
 import sevendwarfs.minty.minty.minutes.service.MinutesAccessService.AccessibleMeeting;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -31,101 +35,105 @@ import tools.jackson.databind.ObjectMapper;
 @Transactional(readOnly = true)
 public class MeetingRecordService {
 
-    static final String TRANSCRIPT_PROCESSING = "PROCESSING";
-    static final String TRANSCRIPT_FAILED = "FAILED";
-    static final String TRANSCRIPT_DONE = "DONE";
-
     private static final String WITHDRAWN_NAME = "탈퇴한 회원";
     private static final String UNKNOWN_NAME = "이름 없음";
 
     private final MinutesAccessService minutesAccessService;
-    private final MeetingRecordQueryRepository meetingRecordQueryRepository;
+    private final MeetingRecordTranscriptRepository transcriptRepository;
+    private final MeetingRecordSegmentRepository segmentRepository;
     private final MinutesRepository minutesRepository;
     private final ObjectMapper objectMapper;
 
     public MeetingRecordResponseDTO findMeetingRecord(Long meetingId, Long loginMemberId) {
         AccessibleMeeting accessibleMeeting = minutesAccessService.findAccessibleMeeting(meetingId, loginMemberId);
-        List<ParticipantRow> participants = accessibleMeeting.participants();
-        Map<Long, ParticipantRow> participantsById = participants.stream()
-                .collect(Collectors.toMap(ParticipantRow::id, Function.identity()));
+        List<MeetingParticipant> participants = accessibleMeeting.participants();
+        Map<Long, MeetingParticipant> participantsById = participants.stream()
+                .collect(Collectors.toMap(MeetingParticipant::getId, Function.identity()));
         MinutesDTO minutes = findMinutes(meetingId, participantsById);
-        ParticipantRow viewer = accessibleMeeting.loginParticipant();
+        MeetingParticipant viewer = accessibleMeeting.loginParticipant();
         boolean canEdit = MinutesAccessService.canRead(viewer)
-                && !MinutesAccessService.WITHDRAWN.equals(viewer.memberStatus())
+                && !MinutesAccessService.isWithdrawn(viewer)
                 && minutes.getStatus() == MinutesStatus.COMPLETED;
 
         return new MeetingRecordResponseDTO(
                 toMeetingDTO(accessibleMeeting.meeting(), participants),
                 findTranscript(meetingId),
                 minutes,
-                new ViewerDTO(viewer.id(), displayName(viewer), canEdit));
+                new ViewerDTO(viewer.getId(), displayName(viewer), canEdit));
     }
 
-    private MeetingDTO toMeetingDTO(MeetingRow meeting, List<ParticipantRow> participants) {
+    private MeetingDTO toMeetingDTO(Meeting meeting, List<MeetingParticipant> participants) {
         ParticipantNameDTO host = participants.stream()
-                .filter(p -> MinutesAccessService.HOST.equals(p.role()))
+                .filter(p -> p.getRole() == ParticipantRole.HOST)
                 .findFirst()
                 .map(this::toParticipantNameDTO)
                 .orElse(null);
         List<ParticipantDTO> participantDTOs = participants.stream()
                 .filter(MinutesAccessService::canRead)
-                .map(p -> new ParticipantDTO(p.id(), displayName(p), p.role(), p.joinedAt()))
+                .map(p -> new ParticipantDTO(p.getId(), displayName(p), p.getRole().name(), p.getJoinedAt()))
                 .toList();
-        return new MeetingDTO(meeting.id(), meeting.title(), meeting.status(), meeting.startAt(),
-                meeting.endAt(), meeting.roomName(), meeting.location(), meeting.agenda(), host, participantDTOs);
+        String roomName = meeting.getMeetingRoom() == null ? null : meeting.getMeetingRoom().getName();
+        return new MeetingDTO(meeting.getId(), meeting.getTitle(), meeting.getStatus().name(),
+                meeting.getStartAt(), meeting.getEndAt(), roomName, meeting.getLocation(), meeting.getAgenda(),
+                host, participantDTOs);
     }
 
     private TranscriptDTO findTranscript(Long meetingId) {
-        List<TranscriptRow> transcripts = meetingRecordQueryRepository.findTranscripts(meetingId);
-        String status = aggregateStatus(transcripts);
-        if (!TRANSCRIPT_DONE.equals(status)) {
-            return new TranscriptDTO(status, null);
+        List<Transcript> transcripts = transcriptRepository.findAllWithRecordingByMeetingId(meetingId);
+        TranscriptStatus status = aggregateStatus(transcripts);
+        if (status == null) {
+            return new TranscriptDTO(null, null);
         }
-        List<SegmentDTO> segments = meetingRecordQueryRepository.findSegments(
-                        transcripts.stream().map(TranscriptRow::id).toList()).stream()
-                .map(s -> new SegmentDTO(s.id(), s.recordingId(), s.startMs(), s.endMs(), s.content()))
+        if (status != TranscriptStatus.DONE) {
+            return new TranscriptDTO(status.name(), null);
+        }
+        List<SegmentDTO> segments = segmentRepository.findAllByTranscriptIds(
+                        transcripts.stream().map(Transcript::getId).toList()).stream()
+                .map(s -> new SegmentDTO(s.getId(), s.getTranscript().getRecording().getId(),
+                        s.getStartMs(), s.getEndMs(), s.getContent()))
                 .toList();
-        return new TranscriptDTO(status, segments);
+        return new TranscriptDTO(status.name(), segments);
     }
 
-    private String aggregateStatus(List<TranscriptRow> transcripts) {
+    private TranscriptStatus aggregateStatus(List<Transcript> transcripts) {
         if (transcripts.isEmpty()) {
             return null;
         }
-        if (transcripts.stream().anyMatch(t -> TRANSCRIPT_PROCESSING.equals(t.status()))) {
-            return TRANSCRIPT_PROCESSING;
+        if (transcripts.stream().anyMatch(t -> t.getStatus() == TranscriptStatus.PROCESSING)) {
+            return TranscriptStatus.PROCESSING;
         }
-        if (transcripts.stream().anyMatch(t -> TRANSCRIPT_FAILED.equals(t.status()))) {
-            return TRANSCRIPT_FAILED;
+        if (transcripts.stream().anyMatch(t -> t.getStatus() == TranscriptStatus.FAILED)) {
+            return TranscriptStatus.FAILED;
         }
-        return TRANSCRIPT_DONE;
+        return TranscriptStatus.DONE;
     }
 
-    private MinutesDTO findMinutes(Long meetingId, Map<Long, ParticipantRow> participantsById) {
+    private MinutesDTO findMinutes(Long meetingId, Map<Long, MeetingParticipant> participantsById) {
         Minutes minutes = minutesRepository.findByMeetingId(meetingId).orElse(null);
         if (minutes == null || minutes.getStatus() != MinutesStatus.COMPLETED) {
             return new MinutesDTO(minutes == null ? null : minutes.getStatus(), null, null, null, null);
         }
-        ParticipantRow editor = minutes.getLastEditor() == null
+        MeetingParticipant editor = minutes.getLastEditor() == null
                 ? null : participantsById.get(minutes.getLastEditor().getId());
         JsonNode content = minutes.getContent() == null ? null : objectMapper.readTree(minutes.getContent());
         return new MinutesDTO(minutes.getStatus(), content, minutes.getVersion(),
                 editor == null ? null : toParticipantNameDTO(editor), minutes.getUpdatedAt());
     }
 
-    private ParticipantNameDTO toParticipantNameDTO(ParticipantRow participant) {
-        return new ParticipantNameDTO(participant.id(), displayName(participant));
+    private ParticipantNameDTO toParticipantNameDTO(MeetingParticipant participant) {
+        return new ParticipantNameDTO(participant.getId(), displayName(participant));
     }
 
-    private String displayName(ParticipantRow participant) {
-        if (MinutesAccessService.WITHDRAWN.equals(participant.memberStatus())) {
+    private String displayName(MeetingParticipant participant) {
+        Member member = participant.getMember();
+        if (MinutesAccessService.isWithdrawn(participant)) {
             return WITHDRAWN_NAME;
         }
-        if (participant.memberName() != null && !participant.memberName().isBlank()) {
-            return participant.memberName();
+        if (member.getName() != null && !member.getName().isBlank()) {
+            return member.getName();
         }
-        if (participant.memberNickname() != null && !participant.memberNickname().isBlank()) {
-            return participant.memberNickname();
+        if (member.getNickname() != null && !member.getNickname().isBlank()) {
+            return member.getNickname();
         }
         return UNKNOWN_NAME;
     }
