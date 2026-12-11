@@ -1,6 +1,7 @@
 package sevendwarfs.minty.minty.common.security.jwt;
 
 import io.jsonwebtoken.Claims;
+import io.jsonwebtoken.ExpiredJwtException;
 import io.jsonwebtoken.JwtException;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -9,6 +10,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -36,6 +38,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 && SecurityContextHolder.getContext().getAuthentication() == null) {
             try {
                 Claims claims = jwtTokenProvider.parseClaims(accessToken);
+                jwtTokenProvider.validateClaims(claims);
                 Long memberId = jwtTokenProvider.getMemberId(claims);
                 Authentication authentication = new UsernamePasswordAuthenticationToken(
                         memberId,
@@ -44,6 +47,10 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 );
 
                 SecurityContextHolder.getContext().setAuthentication(authentication);
+            } catch (ExpiredJwtException exception) {
+                log.debug("JWT 인증에 실패했습니다. exception={}", exception.getClass().getSimpleName());
+                response.sendError(HttpStatus.UNAUTHORIZED.value());
+                return;
             } catch (JwtException | IllegalArgumentException exception) {
                 log.debug("JWT 인증에 실패했습니다. exception={}", exception.getClass().getSimpleName());
             }
