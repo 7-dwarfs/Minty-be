@@ -15,3 +15,6 @@ spring:
       api-key: dummy-key-for-test
       chat:
         model: gpt-5-mini
+
+jwt:
+  secret: 01234567890123456789012345678901
