@@ -4,10 +4,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
-import sevendwarfs.minty.minty.meeting.entity.MeetingStatus;
-import sevendwarfs.minty.minty.meeting.entity.ParticipantRole;
 import sevendwarfs.minty.minty.minutes.entity.MinutesStatus;
-import sevendwarfs.minty.minty.recording.entity.TranscriptStatus;
 import tools.jackson.databind.JsonNode;
 
 @Getter
@@ -25,7 +22,7 @@ public class MeetingRecordResponseDTO {
 
         private final Long meetingId;
         private final String title;
-        private final MeetingStatus status;
+        private final String status;
         private final LocalDateTime startAt;
         private final LocalDateTime endAt;
         private final String roomName;
@@ -49,7 +46,7 @@ public class MeetingRecordResponseDTO {
 
         private final Long participantId;
         private final String name;
-        private final ParticipantRole role;
+        private final String role;
         private final LocalDateTime joinedAt;
     }
 
@@ -57,7 +54,7 @@ public class MeetingRecordResponseDTO {
     @AllArgsConstructor
     public static class TranscriptDTO {
 
-        private final TranscriptStatus status;
+        private final String status;
         private final List<SegmentDTO> segments;
     }
 

@@ -16,8 +16,6 @@ import jakarta.persistence.UniqueConstraint;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
-import sevendwarfs.minty.minty.common.entity.BaseTimeEntity;
-import sevendwarfs.minty.minty.meeting.entity.MeetingParticipant;
 
 @Entity
 @Table(name = "minutes_revisions", uniqueConstraints = {
@@ -30,7 +28,7 @@ import sevendwarfs.minty.minty.meeting.entity.MeetingParticipant;
 })
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
-public class MinutesRevision extends BaseTimeEntity {
+public class MinutesRevision extends MinutesTimeEntity {
 
     private static final int INITIAL_REVISION_NO = 1;
 
@@ -48,9 +46,8 @@ public class MinutesRevision extends BaseTimeEntity {
     @Column(nullable = false, columnDefinition = "MEDIUMTEXT")
     private String content;
 
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "editor_id")
-    private MeetingParticipant editor;
+    @Column(name = "editor_id")
+    private Long editorId;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
@@ -64,22 +61,22 @@ public class MinutesRevision extends BaseTimeEntity {
     }
 
     public static MinutesRevision edit(Minutes minutes, Integer revisionNo, String content,
-            MeetingParticipant editor) {
-        return create(minutes, revisionNo, content, editor, RevisionChangeType.EDIT, null);
+            Long editorId) {
+        return create(minutes, revisionNo, content, editorId, RevisionChangeType.EDIT, null);
     }
 
     public static MinutesRevision restore(Minutes minutes, Integer revisionNo, String content,
-            MeetingParticipant editor, Integer fromNo) {
-        return create(minutes, revisionNo, content, editor, RevisionChangeType.RESTORE, fromNo);
+            Long editorId, Integer fromNo) {
+        return create(minutes, revisionNo, content, editorId, RevisionChangeType.RESTORE, fromNo);
     }
 
     private static MinutesRevision create(Minutes minutes, Integer revisionNo, String content,
-            MeetingParticipant editor, RevisionChangeType changeType, Integer restoredFromRevisionNo) {
+            Long editorId, RevisionChangeType changeType, Integer restoredFromRevisionNo) {
         if (minutes == null || revisionNo == null || revisionNo < INITIAL_REVISION_NO
                 || content == null || content.isBlank()) {
             throw new IllegalArgumentException("회의록과 기록 번호와 문서가 필요합니다.");
         }
-        if ((changeType == RevisionChangeType.AI_GENERATED) != (editor == null)) {
+        if ((changeType == RevisionChangeType.AI_GENERATED) != (editorId == null)) {
             throw new IllegalArgumentException("사용자가 만든 기록에는 수정자가 필요합니다.");
         }
         if ((changeType == RevisionChangeType.RESTORE) != (restoredFromRevisionNo != null)
@@ -90,7 +87,7 @@ public class MinutesRevision extends BaseTimeEntity {
         revision.minutes = minutes;
         revision.revisionNo = revisionNo;
         revision.content = content;
-        revision.editor = editor;
+        revision.editorId = editorId;
         revision.changeType = changeType;
         revision.restoredFromRevisionNo = restoredFromRevisionNo;
         return revision;
