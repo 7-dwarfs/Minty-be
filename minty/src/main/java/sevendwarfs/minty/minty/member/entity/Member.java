@@ -101,4 +101,26 @@ public class Member {
         this.profileCompleted = false;
         this.status = MemberStatus.ACTIVE;
     }
+
+    public void updateProfile(String name, String email, String phone, Organization organization,
+                              Department department, String jobTitle, String nickname) {
+        this.name = name;
+        this.email = email;
+        this.phone = phone;
+        if (this.organization == null) {
+            this.organization = organization;
+        }
+        this.department = department;
+        this.jobTitle = jobTitle;
+        this.nickname = nickname;
+        this.profileCompleted = name != null && !name.isBlank()
+            && email != null && !email.isBlank()
+            && phone != null && !phone.isBlank()
+            && this.organization != null;
+    }
+
+    public void updateProfileImageUrl(String profileImageUrl) {
+        this.profileImageUrl = profileImageUrl;
+    }
+
 }
