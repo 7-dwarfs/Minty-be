@@ -106,8 +106,8 @@ public class MeetingRecordService {
         if (minutes == null || minutes.getStatus() != MinutesStatus.COMPLETED) {
             return new MinutesDTO(minutes == null ? null : minutes.getStatus(), null, null, null, null);
         }
-        ParticipantRow editor = minutes.getLastEditorId() == null
-                ? null : participantsById.get(minutes.getLastEditorId());
+        ParticipantRow editor = minutes.getLastEditor() == null
+                ? null : participantsById.get(minutes.getLastEditor().getId());
         JsonNode content = minutes.getContent() == null ? null : objectMapper.readTree(minutes.getContent());
         return new MinutesDTO(minutes.getStatus(), content, minutes.getVersion(),
                 editor == null ? null : toParticipantNameDTO(editor), minutes.getUpdatedAt());
