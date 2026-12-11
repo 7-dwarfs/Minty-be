@@ -89,28 +89,14 @@
 
 기본 패키지는 `sevendwarfs.minty.minty`입니다(Spring Initializr가 `group`과 프로젝트 이름을 이어 붙여 `minty`가 두 번 들어갔습니다. 바꿀지는 [11절](#11-논의가-필요한-항목)에서 정합니다).
 
-```text
-sevendwarfs.minty.minty
-├─ MintyApplication.java
-├─ common                 여러 도메인이 함께 쓰는 것
-│  ├─ config             공통 설정 (Swagger, AI 등)
-│  ├─ security           로그인 사용자 식별 (CurrentUserResolver)
-│  ├─ exception          공통 예외 응답 (GlobalExceptionHandler. ErrorCode, BusinessException은 아직 main에 없음)
-│  └─ dto                ApiResponse, PageResponseDTO (아직 main에 없음)
-├─ meeting                도메인 하나 (필요한 레이어만 둡니다)
-│  ├─ controller
-│  ├─ service
-│  ├─ repository
-│  ├─ entity             엔티티와 그 엔티티의 enum
-│  ├─ dto
-│  ├─ integration        외부 서비스 연동 (지도 API, STT, AI 요약 등. 필요할 때만)
-│  └─ exception          MeetingErrorCode (도메인 에러 코드가 생길 때)
-└─ minutes
-   └─ …
-```
+패키지 구조는 README의 "아키텍처"를 따릅니다. 이 문서에는 구조 그림을 따로 두지 않습니다.
 
-- `common`의 `config`, `security`, `exception`과 도메인의 레이어 폴더는 main의 아키텍처 구조(README의 "아키텍처")에 있는 그대로입니다.
-- 이 문서가 정한 공통 클래스(`ApiResponse`, `PageResponseDTO`, `ErrorCode`, `BusinessException`)와 도메인 에러 코드는 아직 main에 없습니다. 처음 만드는 사람이 위 위치(`common.dto`, `common.exception`, 도메인의 `exception`)에 만듭니다.
+README의 구조에 더해 다음을 지킵니다.
+
+- 도메인 패키지에는 필요한 레이어만 둡니다. 엔티티의 enum은 그 엔티티와 같은 `entity`에 둡니다.
+- 외부 서비스 연동(지도 API, STT, AI 요약 등)은 필요할 때만 도메인의 `integration`에 둡니다.
+- 도메인 에러 코드(예: `MeetingErrorCode`)가 생기면 도메인의 `exception`에 둡니다.
+- 이 문서가 정한 공통 클래스(`ApiResponse`, `PageResponseDTO`, `ErrorCode`, `BusinessException`)와 도메인 에러 코드는 아직 main에 없습니다. 처음 만드는 사람이 `common.dto`, `common.exception`, 도메인의 `exception`에 만듭니다.
 - 엔티티는 `common`에 두지 않습니다. 모든 엔티티는 자기 도메인 패키지의 `entity`에 둡니다.
 
 ### 도메인 패키지
