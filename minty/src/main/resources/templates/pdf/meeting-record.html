@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<!--
+  회의 기록 PDF 템플릿 (openhtmltopdf용 XHTML: 모든 태그를 닫는다).
+  사용자 입력은 모두 th:text(이스케이프)로만 넣는다. th:utext는 쓰지 않는다.
+  회의록 문서는 코드가 만든 블록(MinutesPdfBlock)의 종류로 고정 태그만 고르고,
+  글 조각의 서식은 코드가 고른 고정 클래스(b, i, u, s)만 쓴다.
+-->
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:th="http://www.thymeleaf.org" lang="ko">
+<head>
+    <meta charset="UTF-8"/>
+    <title th:text="${title}">회의 기록</title>
+    <style>
+        @page {
+            size: A4;
+            margin: 20mm;
+            @bottom-right {
+                content: counter(page) " / " counter(pages);
+                font-family: 'NanumGothic';
+                font-size: 9pt;
+                color: #777777;
+            }
+        }
+        body {
+            font-family: 'NanumGothic';
+            font-size: 10.5pt;
+            line-height: 1.6;
+            color: #222222;
+        }
+        h1.title {
+            font-size: 20pt;
+            margin: 0 0 12pt 0;
+            padding-bottom: 8pt;
+            border-bottom: 2pt solid #2f6f5e;
+        }
+        table.info {
+            width: 100%;
+            border-collapse: collapse;
+            margin-bottom: 16pt;
+            page-break-inside: avoid;
+        }
+        table.info th, table.info td {
+            border: 0.5pt solid #cccccc;
+            padding: 5pt 8pt;
+            text-align: left;
+            vertical-align: top;
+        }
+        table.info th {
+            width: 22%;
+            background-color: #f1f5f4;
+            font-weight: normal;
+            color: #444444;
+        }
+        h2.section {
+            font-size: 13pt;
+            margin: 0 0 8pt 0;
+            color: #2f6f5e;
+        }
+        .minutes h1 { font-size: 16pt; margin: 14pt 0 6pt 0; page-break-after: avoid; }
+        .minutes h2 { font-size: 14pt; margin: 14pt 0 6pt 0; page-break-after: avoid; }
+        .minutes h3 { font-size: 12pt; margin: 12pt 0 4pt 0; page-break-after: avoid; }
+        .minutes p { margin: 0 0 6pt 0; }
+        .minutes ul, .minutes ol { margin: 0 0 6pt 0; padding-left: 20pt; }
+        .minutes ul.task { list-style-type: none; padding-left: 0; }
+        .minutes li { margin: 0 0 3pt 0; page-break-inside: avoid; }
+        .minutes li > p { margin: 0; }
+        .minutes li.task-item > .box + p { display: inline; }
+        .minutes .box { margin-right: 5pt; }
+        .minutes blockquote {
+            margin: 0 0 6pt 0;
+            padding: 2pt 0 2pt 10pt;
+            border-left: 3pt solid #b8c7c3;
+            color: #444444;
+            page-break-inside: avoid;
+        }
+        .minutes hr { border: 0; border-top: 0.5pt solid #cccccc; margin: 10pt 0; }
+        .minutes table.grid { width: 100%; table-layout: fixed; border-collapse: collapse; margin: 0 0 8pt 0; }
+        .minutes table.grid th, .minutes table.grid td {
+            border: 0.5pt solid #999999;
+            padding: 4pt 6pt;
+            text-align: left;
+            vertical-align: top;
+        }
+        .minutes table.grid th { background-color: #f1f5f4; font-weight: bold; }
+        .minutes table.grid p { margin: 0; }
+        .run { white-space: pre-wrap; }
+        .b { font-weight: bold; }
+        .i { font-style: italic; }
+        .u { text-decoration: underline; }
+        .s { text-decoration: line-through; }
+        .u.s { text-decoration: underline line-through; }
+        .edited { margin-top: 14pt; font-size: 9pt; color: #666666; }
+        .footer {
+            margin-top: 24pt;
+            padding-top: 6pt;
+            border-top: 0.5pt solid #cccccc;
+            font-size: 9pt;
+            color: #777777;
+        }
+    </style>
+</head>
+<body>
+<h1 class="title" th:text="${title}">회의명</h1>
+
+<table class="info">
+    <tr>
+        <th>일시</th>
+        <td th:text="${dateTimeText}">2026년 12월 15일 (월) 14:00 ~ 15:00</td>
+    </tr>
+    <tr>
+        <th>장소</th>
+        <td th:text="${placeText}">-</td>
+    </tr>
+    <tr>
+        <th>호스트</th>
+        <td th:text="${hostName}">홍길동</td>
+    </tr>
+    <tr>
+        <th>참석자</th>
+        <td th:text="${participantsText}">홍길동, 김철수</td>
+    </tr>
+</table>
+
+<h2 class="section">회의록</h2>
+<div class="minutes">
+    <th:block th:replace="~{this :: blocks(${blocks})}"></th:block>
+</div>
+
+<div class="edited" th:if="${editedText != null}" th:text="${editedText}">수정됨 (홍길동) 2026년 12월 15일 15:10</div>
+<div class="footer" th:text="${footerText}">Minty 회의록 · 만든 시각 2026년 12월 15일 16:00</div>
+
+<th:block th:remove="all">
+<!--/* 블록 목록을 그린다. 목록과 인용 안에서 자기 자신을 다시 부른다. */-->
+<th:block th:fragment="blocks(list)">
+    <th:block th:each="block : ${list}" th:switch="${block.kind.name()}">
+        <p th:case="'PARAGRAPH'">
+            <th:block th:replace="~{this :: runs(${block.runs})}"></th:block>
+        </p>
+        <th:block th:case="'HEADING'">
+            <th:block th:switch="${block.level}">
+                <h1 th:case="1"><th:block th:replace="~{this :: runs(${block.runs})}"></th:block></h1>
+                <h2 th:case="2"><th:block th:replace="~{this :: runs(${block.runs})}"></th:block></h2>
+                <h3 th:case="*"><th:block th:replace="~{this :: runs(${block.runs})}"></th:block></h3>
+            </th:block>
+        </th:block>
+        <ul th:case="'BULLET_LIST'">
+            <li th:each="item : ${block.items}">
+                <th:block th:replace="~{this :: blocks(${item.blocks})}"></th:block>
+            </li>
+        </ul>
+        <ol th:case="'ORDERED_LIST'" th:attr="start=${block.start}">
+            <li th:each="item : ${block.items}">
+                <th:block th:replace="~{this :: blocks(${item.blocks})}"></th:block>
+            </li>
+        </ol>
+        <ul th:case="'TASK_LIST'" class="task">
+            <li th:each="item : ${block.items}" class="task-item">
+                <span class="box" th:text="${item.checked} ? '■' : '□'">□</span>
+                <th:block th:replace="~{this :: blocks(${item.blocks})}"></th:block>
+            </li>
+        </ul>
+        <blockquote th:case="'BLOCKQUOTE'">
+            <th:block th:replace="~{this :: blocks(${block.children})}"></th:block>
+        </blockquote>
+        <hr th:case="'RULE'"/>
+        <table th:case="'TABLE'" class="grid">
+            <tr th:each="row : ${block.rows}">
+                <th:block th:each="cell : ${row.cells}">
+                    <th th:if="${cell.header}" th:attr="colspan=${cell.colspan},rowspan=${cell.rowspan}">
+                        <th:block th:replace="~{this :: blocks(${cell.blocks})}"></th:block>
+                    </th>
+                    <td th:unless="${cell.header}" th:attr="colspan=${cell.colspan},rowspan=${cell.rowspan}">
+                        <th:block th:replace="~{this :: blocks(${cell.blocks})}"></th:block>
+                    </td>
+                </th:block>
+            </tr>
+        </table>
+    </th:block>
+</th:block>
+
+<!--/* 글 조각을 그린다. 서식은 코드가 고른 고정 클래스만 붙는다. 조각 사이에 공백이 생기지 않게 한 줄로 쓴다. */-->
+<th:block th:fragment="runs(list)"><th:block th:each="run : ${list}"><br th:if="${run.lineBreak}"/><span th:unless="${run.lineBreak}" class="run" th:classappend="${run.cssClass}" th:text="${run.text}">글</span></th:block><br th:if="${#lists.isEmpty(list)}"/></th:block>
+</th:block>
+</body>
+</html>
