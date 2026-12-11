@@ -11,4 +11,8 @@ public interface WebSocketDomainHandler {
 
     //해당 도메인의 메서지를 처리하는 추상 메서드
     void handle(ClientSession sender, WebsocketEnvelope envelope) throws IOException;
+
+    //연결이 끊길경우 강제 종료처리를 하는 추상 메서드
+    default void onDisconnect(ClientSession session) throws IOException {
+    }
 }

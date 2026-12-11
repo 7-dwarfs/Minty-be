@@ -75,4 +75,13 @@ public class WebSocketMessageRouter {
          */
         handler.handle(sender, envelope);
     }
+
+    public void onDisconnect(
+        ClientSession session
+    ) throws IOException {
+        for (WebSocketDomainHandler handler
+            : handlers.values()) {
+            handler.onDisconnect(session);
+        }
+    }
 }

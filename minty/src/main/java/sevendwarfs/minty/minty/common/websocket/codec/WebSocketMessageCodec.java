@@ -7,6 +7,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 import org.springframework.web.socket.TextMessage;
 import sevendwarfs.minty.minty.common.websocket.message.WebsocketEnvelope;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 @Slf4j
@@ -30,5 +31,8 @@ public class WebSocketMessageCodec {
     }
     public <T> T convertPayload(WebsocketEnvelope envelope, Class<T> payloadType) throws JsonProcessingException {
         return objectMapper.treeToValue(envelope.payload(), payloadType);
+    }
+    public JsonNode convertToPayload(Object payload) {
+        return objectMapper.valueToTree(payload);
     }
 }

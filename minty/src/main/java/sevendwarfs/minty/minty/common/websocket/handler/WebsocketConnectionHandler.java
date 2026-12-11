@@ -57,6 +57,4 @@ public class WebsocketConnectionHandler extends TextWebSocketHandler {
         );
 
     }
-    //라우터구현
-
 }
