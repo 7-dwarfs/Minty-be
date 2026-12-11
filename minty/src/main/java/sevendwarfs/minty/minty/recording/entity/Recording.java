@@ -1,7 +1,58 @@
 package sevendwarfs.minty.minty.recording.entity;
 
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
+import jakarta.persistence.Table;
+import java.time.LocalDateTime;
+import lombok.AccessLevel;
+import lombok.Builder;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import org.hibernate.annotations.CreationTimestamp;
+import org.hibernate.annotations.UpdateTimestamp;
+import sevendwarfs.minty.minty.meeting.entity.Meeting;
+
 /**
- * 녹음 메타데이터의 저장 모델 초안입니다.
+ * 회의 녹음 파일입니다. recordings 테이블.
+ * 파일 자체가 아니라 저장 위치(filePath)와 길이(초)를 저장하며, 한 회의에 여러 녹음이 있을 수 있습니다.
  */
+@Entity
+@Table(name = "recordings")
+@Getter
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class Recording {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "meeting_id", nullable = false)
+    private Meeting meeting;
+
+    @Column(nullable = false, length = 500)
+    private String filePath;
+
+    private Integer durationSeconds;
+
+    @CreationTimestamp
+    @Column(nullable = false, updatable = false)
+    private LocalDateTime createdAt;
+
+    @UpdateTimestamp
+    @Column(nullable = false)
+    private LocalDateTime updatedAt;
+
+    @Builder
+    private Recording(Meeting meeting, String filePath, Integer durationSeconds) {
+        this.meeting = meeting;
+        this.filePath = filePath;
+        this.durationSeconds = durationSeconds;
+    }
 }
