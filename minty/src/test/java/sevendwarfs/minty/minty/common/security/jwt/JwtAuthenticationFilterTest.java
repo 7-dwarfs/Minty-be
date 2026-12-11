@@ -2,6 +2,7 @@ package sevendwarfs.minty.minty.common.security.jwt;
 
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.MalformedJwtException;
+import io.jsonwebtoken.ExpiredJwtException;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -101,6 +102,26 @@ class JwtAuthenticationFilterTest {
         assertThat(SecurityContextHolder.getContext().getAuthentication()).isNull();
         assertThat(filterChain.getRequest()).isSameAs(request);
         verify(jwtTokenProvider, never()).getMemberId(org.mockito.ArgumentMatchers.any(Claims.class));
+    }
+
+    @Test
+    @DisplayName("만료된 토큰은 401로 거부하고 인증정보를 등록하지 않는다")
+    void expiredAccessTokenReturnsUnauthorizedWithoutAuthentication() throws Exception {
+        // given
+        MockHttpServletRequest request = requestWithAuthorization("Bearer expired-token");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        MockFilterChain filterChain = new MockFilterChain();
+        when(jwtTokenProvider.resolveToken("Bearer expired-token")).thenReturn("expired-token");
+        when(jwtTokenProvider.parseClaims("expired-token"))
+                .thenThrow(new ExpiredJwtException(null, null, "expired token"));
+
+        // when
+        jwtAuthenticationFilter.doFilter(request, response, filterChain);
+
+        // then
+        assertThat(response.getStatus()).isEqualTo(401);
+        assertThat(SecurityContextHolder.getContext().getAuthentication()).isNull();
+        assertThat(filterChain.getRequest()).isNull();
     }
 
     @Test
