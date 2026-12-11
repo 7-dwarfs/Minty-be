@@ -2,6 +2,7 @@ package sevendwarfs.minty.minty.member.repository;
 
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Repository;
+import sevendwarfs.minty.minty.member.entity.AuthProvider;
 import sevendwarfs.minty.minty.member.entity.Member;
 
 import java.util.Optional;
@@ -12,5 +13,5 @@ import java.util.Optional;
 @Repository
 public interface MemberRepository extends JpaRepository<Member, Long> {
 
-    Optional<Member> findByProviderAndProviderId(String provider, String providerId);
+    Optional<Member> findByProviderAndProviderId(AuthProvider provider, String providerId);
 }
