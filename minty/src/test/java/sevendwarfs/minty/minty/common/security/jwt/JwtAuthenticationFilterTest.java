@@ -42,6 +42,7 @@ class JwtAuthenticationFilterTest {
     @Test
     @DisplayName("유효한 액세스 토큰이면 회원 ID 인증정보를 등록한다")
     void validAccessTokenRegistersMemberIdAuthentication() throws Exception {
+        // given
         MockHttpServletRequest request = requestWithAuthorization("Bearer valid-token");
         MockHttpServletResponse response = new MockHttpServletResponse();
         MockFilterChain filterChain = new MockFilterChain();
@@ -50,8 +51,10 @@ class JwtAuthenticationFilterTest {
         when(jwtTokenProvider.parseClaims("valid-token")).thenReturn(claims);
         when(jwtTokenProvider.getMemberId(claims)).thenReturn(15L);
 
+        // when
         jwtAuthenticationFilter.doFilter(request, response, filterChain);
 
+        // then
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
         assertThat(authentication).isNotNull();
         assertThat(authentication.getPrincipal()).isEqualTo(15L);
@@ -65,13 +68,16 @@ class JwtAuthenticationFilterTest {
     @Test
     @DisplayName("액세스 토큰이 없으면 인증정보 없이 다음 필터로 진행한다")
     void missingAccessTokenContinuesWithoutAuthentication() throws Exception {
+        // given
         MockHttpServletRequest request = new MockHttpServletRequest();
         MockHttpServletResponse response = new MockHttpServletResponse();
         MockFilterChain filterChain = new MockFilterChain();
         when(jwtTokenProvider.resolveToken(null)).thenReturn(null);
 
+        // when
         jwtAuthenticationFilter.doFilter(request, response, filterChain);
 
+        // then
         assertThat(SecurityContextHolder.getContext().getAuthentication()).isNull();
         assertThat(filterChain.getRequest()).isSameAs(request);
         verify(jwtTokenProvider, never()).parseClaims(org.mockito.ArgumentMatchers.anyString());
@@ -80,6 +86,7 @@ class JwtAuthenticationFilterTest {
     @Test
     @DisplayName("유효하지 않은 액세스 토큰이면 인증정보 없이 다음 필터로 진행한다")
     void invalidAccessTokenContinuesWithoutAuthentication() throws Exception {
+        // given
         MockHttpServletRequest request = requestWithAuthorization("Bearer invalid-token");
         MockHttpServletResponse response = new MockHttpServletResponse();
         MockFilterChain filterChain = new MockFilterChain();
@@ -87,8 +94,10 @@ class JwtAuthenticationFilterTest {
         when(jwtTokenProvider.parseClaims("invalid-token"))
                 .thenThrow(new MalformedJwtException("invalid token"));
 
+        // when
         jwtAuthenticationFilter.doFilter(request, response, filterChain);
 
+        // then
         assertThat(SecurityContextHolder.getContext().getAuthentication()).isNull();
         assertThat(filterChain.getRequest()).isSameAs(request);
         verify(jwtTokenProvider, never()).getMemberId(org.mockito.ArgumentMatchers.any(Claims.class));
@@ -97,6 +106,7 @@ class JwtAuthenticationFilterTest {
     @Test
     @DisplayName("기존 인증정보가 있으면 덮어쓰지 않는다")
     void existingAuthenticationIsNotOverwritten() throws Exception {
+        // given
         MockHttpServletRequest request = requestWithAuthorization("Bearer valid-token");
         MockHttpServletResponse response = new MockHttpServletResponse();
         MockFilterChain filterChain = new MockFilterChain();
@@ -108,8 +118,10 @@ class JwtAuthenticationFilterTest {
         SecurityContextHolder.getContext().setAuthentication(existingAuthentication);
         when(jwtTokenProvider.resolveToken("Bearer valid-token")).thenReturn("valid-token");
 
+        // when
         jwtAuthenticationFilter.doFilter(request, response, filterChain);
 
+        // then
         assertThat(SecurityContextHolder.getContext().getAuthentication())
                 .isSameAs(existingAuthentication);
         assertThat(filterChain.getRequest()).isSameAs(request);
