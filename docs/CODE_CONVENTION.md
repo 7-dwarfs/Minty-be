@@ -100,6 +100,14 @@ README의 구조에 더해 다음을 지킵니다.
 - `PageResponseDTO`, `ErrorCode`, `BusinessException`과 도메인 에러 코드는 아직 main에 없습니다. 처음 만드는 사람이 `common.dto`, `common.exception`, 도메인의 `exception`에 만듭니다.
 - 엔티티는 `common`에 두지 않습니다. 모든 엔티티는 자기 도메인 패키지의 `entity`에 둡니다.
 
+### 이슈 하나에서 바꾸는 범위
+
+- 하나의 작업은 하나의 이슈입니다. 이슈 하나의 작업에서는 자기 작업 기능의 패키지 안에서만 코드를 바꿉니다. 예: 회의록 이슈는 `minutes` 패키지만 바꿉니다.
+- 여기서 패키지는 README의 "패키지별 기능"에 나열된 패키지 중 `common`을 뺀 것(`auth`, `member`, `meeting`, `notification`, `broadcast`, `chat`, `recording`, `minutes`, `overview`)입니다.
+- 공통 작업과 `common` 패키지, 기능 패키지 밖의 설정·리소스 파일(`application.yaml`, `src/main/resources/` 아래 파일 등)은 기능 이슈에서 고치지 않습니다. 꼭 필요하면 `[환경]` 공통 이슈를 따로 등록해 그 이슈에서만 고치고, 기능 이슈는 그 병합을 기다립니다.
+- 예외: 기능에 필요한 의존성 추가·수정(`build.gradle`)은 기능 이슈에서 할 수 있습니다. PR 본문의 "범위 밖 변경"에 이유를 적습니다.
+- 자세한 작업 범위 규칙은 [`CONTRIBUTING.md`](CONTRIBUTING.md) 3절 "작업 범위"에 있습니다.
+
 ### 도메인 패키지
 
 main의 아키텍처 구조(README의 "아키텍처")에 있는 도메인 패키지입니다. 패키지마다 맡는 기능은 README의 "패키지별 기능"을 따릅니다.
