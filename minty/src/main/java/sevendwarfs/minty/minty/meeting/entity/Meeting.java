@@ -103,4 +103,54 @@ public class Meeting {
         this.agenda = agenda;
         this.status = MeetingStatus.SCHEDULED;
     }
+
+    // 내부 회의인지 확인한다 (회의실이 있으면 내부 회의)
+    public boolean isInternal() {
+        return meetingRoom != null;
+    }
+
+    // 회의 정보를 고친다. null로 온 값은 바꾸지 않는다.
+    public void update(String title, LocalDateTime startAt, LocalDateTime endAt, Integer maxParticipants,
+            String agenda, EventColor eventColor) {
+        if (title != null) {
+            this.title = title;
+        }
+        // 회의 시작 시각
+        if (startAt != null) {
+            this.startAt = startAt;
+        }
+        // 회의 종료 시각
+        if (endAt != null) {
+            this.endAt = endAt;
+        }
+        if (maxParticipants != null) {
+            this.maxParticipants = maxParticipants;
+        }
+        // 회의 안건과 메모
+        if (agenda != null) {
+            this.agenda = agenda;
+        }
+        if (eventColor != null) {
+            this.eventColor = eventColor;
+        }
+    }
+
+    // 장소를 사내 회의실로 바꾼다 (내부 회의가 된다)
+    public void changeToRoom(MeetingRoom meetingRoom) {
+        this.meetingRoom = meetingRoom;
+        this.location = null;
+        this.locationDetail = null;
+    }
+
+    // 장소를 외부 장소로 바꾼다 (외부 회의가 된다)
+    public void changeToLocation(String location, String locationDetail) {
+        this.meetingRoom = null;
+        this.location = location;
+        this.locationDetail = locationDetail;
+    }
+
+    // 회의를 취소한다
+    public void cancel() {
+        this.status = MeetingStatus.CANCELED;
+    }
 }
