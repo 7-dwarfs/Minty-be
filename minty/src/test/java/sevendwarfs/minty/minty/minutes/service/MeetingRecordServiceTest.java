@@ -296,4 +296,3 @@ class MeetingRecordServiceTest {
                 .willReturn(new AccessibleMeeting(meeting, participants, host));
     }
 }
-

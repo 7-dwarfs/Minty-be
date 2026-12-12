@@ -33,4 +33,3 @@ public class MeetingRecordController {
         return ResponseEntity.ok(ApiResponse.of(HttpStatus.OK, response, ResponseMessage.SUCCESS));
     }
 }
-

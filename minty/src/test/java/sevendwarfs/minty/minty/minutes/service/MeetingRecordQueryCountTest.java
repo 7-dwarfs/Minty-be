@@ -144,4 +144,3 @@ class MeetingRecordQueryCountTest {
     private record Fixture(Long meetingId, Long hostId, int count, List<Long> recordingIds) {
     }
 }
-

@@ -89,4 +89,3 @@ public class MeetingRecordResponseDTO {
         private final boolean canEdit;
     }
 }
-

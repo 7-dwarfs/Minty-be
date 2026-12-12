@@ -11,4 +11,3 @@ public interface MinutesRepository extends JpaRepository<Minutes, Long> {
 
     Optional<Minutes> findByMeetingId(Long meetingId);
 }
-

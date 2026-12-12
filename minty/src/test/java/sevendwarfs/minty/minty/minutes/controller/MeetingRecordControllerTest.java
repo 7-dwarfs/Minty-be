@@ -132,4 +132,3 @@ class MeetingRecordControllerTest {
         verifyNoInteractions(meetingRecordService);
     }
 }
-
