@@ -12,24 +12,24 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import sevendwarfs.minty.minty.common.dto.ApiResponse;
 import sevendwarfs.minty.minty.common.dto.ResponseMessage;
-import sevendwarfs.minty.minty.minutes.dto.MeetingRecordResponseDTO;
-import sevendwarfs.minty.minty.minutes.service.MeetingRecordService;
+import sevendwarfs.minty.minty.minutes.dto.MeetingMinutesResponseDTO;
+import sevendwarfs.minty.minty.minutes.service.MeetingMinutesService;
 
-@Tag(name = "회의 기록", description = "회의 정보·회의 내용·회의록 열람")
+@Tag(name = "회의록", description = "회의 정보·회의 내용·회의록 열람")
 @RestController
 @RequestMapping("/api/meetings")
 @RequiredArgsConstructor
-public class MeetingRecordController {
+public class MeetingMinutesController {
 
-    private final MeetingRecordService meetingRecordService;
+    private final MeetingMinutesService meetingMinutesService;
 
-    @Operation(summary = "회의 기록 조회")
+    @Operation(summary = "회의록 조회")
     @GetMapping("/{meetingId}/minutes")
-    public ResponseEntity<ApiResponse<MeetingRecordResponseDTO>> findMeetingRecord(
+    public ResponseEntity<ApiResponse<MeetingMinutesResponseDTO>> findMeetingMinutes(
             @PathVariable Long meetingId,
             // TODO(#21): Spring Security 적용 후 @AuthenticationPrincipal로 교체
             @RequestHeader("X-Member-Id") Long loginMemberId) {
-        MeetingRecordResponseDTO response = meetingRecordService.findMeetingRecord(meetingId, loginMemberId);
+        MeetingMinutesResponseDTO response = meetingMinutesService.findMeetingMinutes(meetingId, loginMemberId);
         return ResponseEntity.ok(ApiResponse.of(HttpStatus.OK, response, ResponseMessage.SUCCESS));
     }
 }

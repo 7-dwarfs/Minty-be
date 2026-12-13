@@ -17,14 +17,14 @@ import sevendwarfs.minty.minty.meeting.entity.MeetingStatus;
 import sevendwarfs.minty.minty.meeting.entity.ParticipantRole;
 import sevendwarfs.minty.minty.member.entity.Member;
 import sevendwarfs.minty.minty.member.entity.MemberStatus;
-import sevendwarfs.minty.minty.minutes.dto.MeetingRecordResponseDTO;
-import sevendwarfs.minty.minty.minutes.dto.MeetingRecordResponseDTO.MinutesDTO;
+import sevendwarfs.minty.minty.minutes.dto.MeetingMinutesResponseDTO;
+import sevendwarfs.minty.minty.minutes.dto.MeetingMinutesResponseDTO.MinutesDTO;
 import sevendwarfs.minty.minty.minutes.entity.Minutes;
 import sevendwarfs.minty.minty.minutes.entity.MinutesStatus;
 import sevendwarfs.minty.minty.minutes.exception.MinutesErrorCode;
 import sevendwarfs.minty.minty.minutes.exception.MinutesException;
-import sevendwarfs.minty.minty.minutes.repository.MeetingRecordSegmentRepository;
-import sevendwarfs.minty.minty.minutes.repository.MeetingRecordTranscriptRepository;
+import sevendwarfs.minty.minty.minutes.repository.MeetingMinutesSegmentRepository;
+import sevendwarfs.minty.minty.minutes.repository.MeetingMinutesTranscriptRepository;
 import sevendwarfs.minty.minty.minutes.repository.MinutesRepository;
 import sevendwarfs.minty.minty.minutes.service.MinutesAccessService.AccessibleMeeting;
 import sevendwarfs.minty.minty.recording.entity.Recording;
@@ -40,40 +40,40 @@ import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
-import static sevendwarfs.minty.minty.minutes.support.MeetingRecordFixtures.START_AT;
-import static sevendwarfs.minty.minty.minutes.support.MeetingRecordFixtures.meeting;
-import static sevendwarfs.minty.minty.minutes.support.MeetingRecordFixtures.member;
-import static sevendwarfs.minty.minty.minutes.support.MeetingRecordFixtures.minutes;
-import static sevendwarfs.minty.minty.minutes.support.MeetingRecordFixtures.minutesDocument;
-import static sevendwarfs.minty.minty.minutes.support.MeetingRecordFixtures.participant;
-import static sevendwarfs.minty.minty.minutes.support.MeetingRecordFixtures.recording;
-import static sevendwarfs.minty.minty.minutes.support.MeetingRecordFixtures.segment;
-import static sevendwarfs.minty.minty.minutes.support.MeetingRecordFixtures.transcript;
-import static sevendwarfs.minty.minty.minutes.support.MeetingRecordFixtures.withId;
+import static sevendwarfs.minty.minty.minutes.support.MeetingMinutesFixtures.START_AT;
+import static sevendwarfs.minty.minty.minutes.support.MeetingMinutesFixtures.meeting;
+import static sevendwarfs.minty.minty.minutes.support.MeetingMinutesFixtures.member;
+import static sevendwarfs.minty.minty.minutes.support.MeetingMinutesFixtures.minutes;
+import static sevendwarfs.minty.minty.minutes.support.MeetingMinutesFixtures.minutesDocument;
+import static sevendwarfs.minty.minty.minutes.support.MeetingMinutesFixtures.participant;
+import static sevendwarfs.minty.minty.minutes.support.MeetingMinutesFixtures.recording;
+import static sevendwarfs.minty.minty.minutes.support.MeetingMinutesFixtures.segment;
+import static sevendwarfs.minty.minty.minutes.support.MeetingMinutesFixtures.transcript;
+import static sevendwarfs.minty.minty.minutes.support.MeetingMinutesFixtures.withId;
 
 @ExtendWith(MockitoExtension.class)
-class MeetingRecordServiceTest {
+class MeetingMinutesServiceTest {
 
     @Mock
     private MinutesAccessService minutesAccessService;
 
     @Mock
-    private MeetingRecordTranscriptRepository transcriptRepository;
+    private MeetingMinutesTranscriptRepository transcriptRepository;
 
     @Mock
-    private MeetingRecordSegmentRepository transcriptSegmentRepository;
+    private MeetingMinutesSegmentRepository transcriptSegmentRepository;
 
     @Mock
     private MinutesRepository minutesRepository;
 
-    private MeetingRecordService meetingRecordService;
+    private MeetingMinutesService meetingMinutesService;
 
     private Meeting meeting;
     private MeetingParticipant host;
 
     @BeforeEach
     void setUp() {
-        meetingRecordService = new MeetingRecordService(minutesAccessService, transcriptRepository,
+        meetingMinutesService = new MeetingMinutesService(minutesAccessService, transcriptRepository,
                 transcriptSegmentRepository, minutesRepository, JsonMapper.builder().build());
         Member member = withId(member("host", "홍길동", null, MemberStatus.ACTIVE), 1L);
         meeting = withId(meeting(member, null, MeetingStatus.ENDED), 10L);
@@ -82,7 +82,7 @@ class MeetingRecordServiceTest {
 
     @Test
     @DisplayName("호스트가 회의 정보와 발화와 회의록을 조회한다")
-    void findMeetingRecord_success() {
+    void findMeetingMinutes_success() {
         // given
         givenAccess(List.of(host));
         Recording recording = withId(recording(meeting, "recording/test.wav"), 20L);
@@ -95,7 +95,7 @@ class MeetingRecordServiceTest {
         given(minutesRepository.findByMeetingId(10L)).willReturn(Optional.of(saved));
 
         // when
-        MeetingRecordResponseDTO response = meetingRecordService.findMeetingRecord(10L, 1L);
+        MeetingMinutesResponseDTO response = meetingMinutesService.findMeetingMinutes(10L, 1L);
 
         // then
         assertThat(response.getMeeting().getMeetingId()).isEqualTo(10L);
@@ -128,12 +128,12 @@ class MeetingRecordServiceTest {
     @ParameterizedTest
     @EnumSource(value = MinutesErrorCode.class, names = {"MEETING_NOT_FOUND", "MEETING_ACCESS_DENIED"})
     @DisplayName("회의가 없거나 참여자가 아니면 권한 서비스의 예외를 전달한다")
-    void findMeetingRecord_accessFailure(MinutesErrorCode code) {
+    void findMeetingMinutes_accessFailure(MinutesErrorCode code) {
         // given
         given(minutesAccessService.findAccessibleMeeting(10L, 1L)).willThrow(new MinutesException(code));
 
         // when & then
-        assertThatThrownBy(() -> meetingRecordService.findMeetingRecord(10L, 1L))
+        assertThatThrownBy(() -> meetingMinutesService.findMeetingMinutes(10L, 1L))
                 .isInstanceOfSatisfying(MinutesException.class,
                         exception -> assertThat(exception.getErrorCode()).isEqualTo(code));
         verifyNoInteractions(transcriptRepository, transcriptSegmentRepository, minutesRepository);
@@ -142,7 +142,7 @@ class MeetingRecordServiceTest {
     @ParameterizedTest
     @EnumSource(value = MinutesStatus.class, names = {"PENDING", "PROCESSING", "FAILED"})
     @DisplayName("회의록이 완료되지 않았으면 상태 외의 필드는 모두 null이다")
-    void findMeetingRecord_minutesNotDone(MinutesStatus status) {
+    void findMeetingMinutes_minutesNotDone(MinutesStatus status) {
         // given
         givenAccess(List.of(host));
         given(transcriptRepository.findAllWithRecordingByMeetingId(10L)).willReturn(List.of());
@@ -150,8 +150,8 @@ class MeetingRecordServiceTest {
                 .willReturn(Optional.of(minutes(meeting, status, minutesDocument(), host)));
 
         // when
-        MeetingRecordResponseDTO record = meetingRecordService.findMeetingRecord(10L, 1L);
-        MinutesDTO response = record.getMinutes();
+        MeetingMinutesResponseDTO minutesView = meetingMinutesService.findMeetingMinutes(10L, 1L);
+        MinutesDTO response = minutesView.getMinutes();
 
         // then
         assertThat(response.getStatus()).isEqualTo(status);
@@ -159,19 +159,19 @@ class MeetingRecordServiceTest {
         assertThat(response.getVersion()).isNull();
         assertThat(response.getLastEditor()).isNull();
         assertThat(response.getUpdatedAt()).isNull();
-        assertThat(record.getViewer().isCanEdit()).isFalse();
+        assertThat(minutesView.getViewer().isCanEdit()).isFalse();
     }
 
     @Test
     @DisplayName("회의 내용과 회의록이 없으면 상태와 본문이 null이다")
-    void findMeetingRecord_noContent() {
+    void findMeetingMinutes_noContent() {
         // given
         givenAccess(List.of(host));
         given(transcriptRepository.findAllWithRecordingByMeetingId(10L)).willReturn(List.of());
         given(minutesRepository.findByMeetingId(10L)).willReturn(Optional.empty());
 
         // when
-        MeetingRecordResponseDTO response = meetingRecordService.findMeetingRecord(10L, 1L);
+        MeetingMinutesResponseDTO response = meetingMinutesService.findMeetingMinutes(10L, 1L);
 
         // then
         assertThat(response.getTranscript().getStatus()).isNull();
@@ -185,7 +185,7 @@ class MeetingRecordServiceTest {
     @ParameterizedTest
     @EnumSource(value = TranscriptStatus.class, names = {"PROCESSING", "FAILED"})
     @DisplayName("여러 녹음 중 완료되지 않은 회의 내용이 있으면 발화를 반환하지 않는다")
-    void findMeetingRecord_transcriptNotDone(TranscriptStatus status) {
+    void findMeetingMinutes_transcriptNotDone(TranscriptStatus status) {
         // given
         givenAccess(List.of(host));
         Recording first = withId(recording(meeting, "recording/first.wav"), 20L);
@@ -196,7 +196,7 @@ class MeetingRecordServiceTest {
         given(minutesRepository.findByMeetingId(10L)).willReturn(Optional.empty());
 
         // when
-        MeetingRecordResponseDTO response = meetingRecordService.findMeetingRecord(10L, 1L);
+        MeetingMinutesResponseDTO response = meetingMinutesService.findMeetingMinutes(10L, 1L);
 
         // then
         assertThat(response.getTranscript().getStatus()).isEqualTo(status.name());
@@ -206,7 +206,7 @@ class MeetingRecordServiceTest {
 
     @Test
     @DisplayName("실패와 처리 중이 섞여 있으면 처리 중 상태가 우선이다")
-    void findMeetingRecord_processingPrecedesFailed() {
+    void findMeetingMinutes_processingPrecedesFailed() {
         // given
         givenAccess(List.of(host));
         Recording first = withId(recording(meeting, "recording/first.wav"), 20L);
@@ -217,7 +217,7 @@ class MeetingRecordServiceTest {
         given(minutesRepository.findByMeetingId(10L)).willReturn(Optional.empty());
 
         // when
-        MeetingRecordResponseDTO response = meetingRecordService.findMeetingRecord(10L, 1L);
+        MeetingMinutesResponseDTO response = meetingMinutesService.findMeetingMinutes(10L, 1L);
 
         // then
         assertThat(response.getTranscript().getStatus()).isEqualTo("PROCESSING");
@@ -226,7 +226,7 @@ class MeetingRecordServiceTest {
 
     @Test
     @DisplayName("참여자 목록은 호스트와 수락자만 담고 이름과 탈퇴 상태를 반영한다")
-    void findMeetingRecord_participantNames() {
+    void findMeetingMinutes_participantNames() {
         // given
         Member nickname = withId(member("nickname", " ", "김철수", MemberStatus.ACTIVE), 2L);
         Member unknown = withId(member("unknown", null, " ", MemberStatus.ACTIVE), 3L);
@@ -241,7 +241,7 @@ class MeetingRecordServiceTest {
         given(minutesRepository.findByMeetingId(10L)).willReturn(Optional.empty());
 
         // when
-        MeetingRecordResponseDTO response = meetingRecordService.findMeetingRecord(10L, 1L);
+        MeetingMinutesResponseDTO response = meetingMinutesService.findMeetingMinutes(10L, 1L);
 
         // then
         assertThat(response.getMeeting().getParticipants())
@@ -251,7 +251,7 @@ class MeetingRecordServiceTest {
 
     @Test
     @DisplayName("탈퇴한 수정자는 탈퇴한 회원으로 표시한다")
-    void findMeetingRecord_withdrawnEditorName() {
+    void findMeetingMinutes_withdrawnEditorName() {
         // given
         Member withdrawn = withId(member("withdrawn", "이영희", null, MemberStatus.WITHDRAWN), 2L);
         MeetingParticipant attendee = withId(
@@ -262,7 +262,7 @@ class MeetingRecordServiceTest {
         given(minutesRepository.findByMeetingId(10L)).willReturn(Optional.of(saved));
 
         // when
-        MeetingRecordResponseDTO response = meetingRecordService.findMeetingRecord(10L, 1L);
+        MeetingMinutesResponseDTO response = meetingMinutesService.findMeetingMinutes(10L, 1L);
 
         // then
         assertThat(response.getMinutes().getLastEditor().getName()).isEqualTo("탈퇴한 회원");
@@ -270,7 +270,7 @@ class MeetingRecordServiceTest {
 
     @Test
     @DisplayName("초대를 수락한 참석자는 완료된 회의록을 편집할 수 있다")
-    void findMeetingRecord_acceptedViewer() {
+    void findMeetingMinutes_acceptedViewer() {
         // given
         Member member = withId(member("attendee", null, "김철수", MemberStatus.ACTIVE), 2L);
         MeetingParticipant attendee = withId(
@@ -282,7 +282,7 @@ class MeetingRecordServiceTest {
         given(transcriptRepository.findAllWithRecordingByMeetingId(10L)).willReturn(List.of());
 
         // when
-        MeetingRecordResponseDTO response = meetingRecordService.findMeetingRecord(10L, 2L);
+        MeetingMinutesResponseDTO response = meetingMinutesService.findMeetingMinutes(10L, 2L);
 
         // then
         assertThat(response.getViewer().getParticipantId()).isEqualTo(101L);

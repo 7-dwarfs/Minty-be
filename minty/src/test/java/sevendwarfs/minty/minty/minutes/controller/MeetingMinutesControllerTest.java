@@ -10,17 +10,17 @@ import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import sevendwarfs.minty.minty.common.dto.ResponseMessage;
-import sevendwarfs.minty.minty.minutes.dto.MeetingRecordResponseDTO;
-import sevendwarfs.minty.minty.minutes.dto.MeetingRecordResponseDTO.MeetingDTO;
-import sevendwarfs.minty.minty.minutes.dto.MeetingRecordResponseDTO.MinutesDTO;
-import sevendwarfs.minty.minty.minutes.dto.MeetingRecordResponseDTO.ParticipantDTO;
-import sevendwarfs.minty.minty.minutes.dto.MeetingRecordResponseDTO.ParticipantNameDTO;
-import sevendwarfs.minty.minty.minutes.dto.MeetingRecordResponseDTO.TranscriptDTO;
-import sevendwarfs.minty.minty.minutes.dto.MeetingRecordResponseDTO.ViewerDTO;
+import sevendwarfs.minty.minty.minutes.dto.MeetingMinutesResponseDTO;
+import sevendwarfs.minty.minty.minutes.dto.MeetingMinutesResponseDTO.MeetingDTO;
+import sevendwarfs.minty.minty.minutes.dto.MeetingMinutesResponseDTO.MinutesDTO;
+import sevendwarfs.minty.minty.minutes.dto.MeetingMinutesResponseDTO.ParticipantDTO;
+import sevendwarfs.minty.minty.minutes.dto.MeetingMinutesResponseDTO.ParticipantNameDTO;
+import sevendwarfs.minty.minty.minutes.dto.MeetingMinutesResponseDTO.TranscriptDTO;
+import sevendwarfs.minty.minty.minutes.dto.MeetingMinutesResponseDTO.ViewerDTO;
 import sevendwarfs.minty.minty.minutes.entity.MinutesStatus;
 import sevendwarfs.minty.minty.minutes.exception.MinutesErrorCode;
 import sevendwarfs.minty.minty.minutes.exception.MinutesException;
-import sevendwarfs.minty.minty.minutes.service.MeetingRecordService;
+import sevendwarfs.minty.minty.minutes.service.MeetingMinutesService;
 import tools.jackson.databind.json.JsonMapper;
 
 import static org.mockito.BDDMockito.given;
@@ -28,21 +28,21 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
-import static sevendwarfs.minty.minty.minutes.support.MeetingRecordFixtures.START_AT;
-import static sevendwarfs.minty.minty.minutes.support.MeetingRecordFixtures.minutesDocument;
+import static sevendwarfs.minty.minty.minutes.support.MeetingMinutesFixtures.START_AT;
+import static sevendwarfs.minty.minty.minutes.support.MeetingMinutesFixtures.minutesDocument;
 
-@WebMvcTest(MeetingRecordController.class)
-class MeetingRecordControllerTest {
+@WebMvcTest(MeetingMinutesController.class)
+class MeetingMinutesControllerTest {
 
     @Autowired
     private MockMvc mockMvc;
 
     @MockitoBean
-    private MeetingRecordService meetingRecordService;
+    private MeetingMinutesService meetingMinutesService;
 
     @Test
     @DisplayName("조회 성공 응답은 날짜 문자열과 역할과 숫자 버전을 반환한다")
-    void findMeetingRecord_success() throws Exception {
+    void findMeetingMinutes_success() throws Exception {
         // given
         ParticipantNameDTO host = new ParticipantNameDTO(100L, "홍길동");
         MeetingDTO meeting = new MeetingDTO(10L, "주간 회의", "ENDED",
@@ -51,9 +51,9 @@ class MeetingRecordControllerTest {
         MinutesDTO minutes = new MinutesDTO(MinutesStatus.COMPLETED,
                 JsonMapper.builder().build().readTree(minutesDocument()),
                 3, host, START_AT.plusHours(1));
-        MeetingRecordResponseDTO response = new MeetingRecordResponseDTO(
+        MeetingMinutesResponseDTO response = new MeetingMinutesResponseDTO(
                 meeting, new TranscriptDTO(null, null), minutes, new ViewerDTO(100L, "홍길동", true));
-        given(meetingRecordService.findMeetingRecord(10L, 1L)).willReturn(response);
+        given(meetingMinutesService.findMeetingMinutes(10L, 1L)).willReturn(response);
 
         // when & then
         mockMvc.perform(get("/api/meetings/10/minutes").header("X-Member-Id", 1L))
@@ -78,9 +78,9 @@ class MeetingRecordControllerTest {
     @ParameterizedTest
     @EnumSource(value = MinutesErrorCode.class, names = {"MEETING_NOT_FOUND", "MEETING_ACCESS_DENIED"})
     @DisplayName("403과 404는 공통 실패 응답 형식으로 반환한다")
-    void findMeetingRecord_businessFailure(MinutesErrorCode code) throws Exception {
+    void findMeetingMinutes_businessFailure(MinutesErrorCode code) throws Exception {
         // given
-        given(meetingRecordService.findMeetingRecord(10L, 1L)).willThrow(new MinutesException(code));
+        given(meetingMinutesService.findMeetingMinutes(10L, 1L)).willThrow(new MinutesException(code));
 
         // when & then
         mockMvc.perform(get("/api/meetings/10/minutes").header("X-Member-Id", 1L))
@@ -93,7 +93,7 @@ class MeetingRecordControllerTest {
 
     @Test
     @DisplayName("로그인 회원 헤더가 없으면 401을 반환한다")
-    void findMeetingRecord_missingMemberHeader() throws Exception {
+    void findMeetingMinutes_missingMemberHeader() throws Exception {
         // given
         String path = "/api/meetings/10/minutes";
 
@@ -102,12 +102,12 @@ class MeetingRecordControllerTest {
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.status").value(401))
                 .andExpect(jsonPath("$.data.code").value("UNAUTHORIZED"));
-        verifyNoInteractions(meetingRecordService);
+        verifyNoInteractions(meetingMinutesService);
     }
 
     @Test
     @DisplayName("회의 ID 타입이 잘못되면 400을 반환한다")
-    void findMeetingRecord_invalidMeetingId() throws Exception {
+    void findMeetingMinutes_invalidMeetingId() throws Exception {
         // given
         String path = "/api/meetings/invalid/minutes";
 
@@ -116,12 +116,12 @@ class MeetingRecordControllerTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.status").value(400))
                 .andExpect(jsonPath("$.data.code").value("INVALID_INPUT"));
-        verifyNoInteractions(meetingRecordService);
+        verifyNoInteractions(meetingMinutesService);
     }
 
     @Test
     @DisplayName("로그인 회원 헤더 타입이 잘못되면 400을 반환한다")
-    void findMeetingRecord_invalidMemberId() throws Exception {
+    void findMeetingMinutes_invalidMemberId() throws Exception {
         // given
         String path = "/api/meetings/10/minutes";
 
@@ -129,6 +129,6 @@ class MeetingRecordControllerTest {
         mockMvc.perform(get(path).header("X-Member-Id", "invalid"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.data.code").value("INVALID_INPUT"));
-        verifyNoInteractions(meetingRecordService);
+        verifyNoInteractions(meetingMinutesService);
     }
 }

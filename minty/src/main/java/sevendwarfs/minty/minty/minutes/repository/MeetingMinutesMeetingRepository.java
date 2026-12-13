@@ -9,7 +9,7 @@ import sevendwarfs.minty.minty.meeting.entity.Meeting;
 /**
  * 회의 기록 조회용으로 회의를 읽습니다. 회의 엔티티는 읽기만 합니다.
  */
-public interface MeetingRecordMeetingRepository extends JpaRepository<Meeting, Long> {
+public interface MeetingMinutesMeetingRepository extends JpaRepository<Meeting, Long> {
 
     @Query("""
             select m from Meeting m

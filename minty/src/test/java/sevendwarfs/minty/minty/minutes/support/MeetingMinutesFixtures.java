@@ -22,11 +22,11 @@ import sevendwarfs.minty.minty.recording.entity.TranscriptStatus;
 /**
  * 회의 기록 조회 테스트용 엔티티를 만듭니다. 빌더가 정하지 않는 상태 값은 리플렉션으로 채웁니다.
  */
-public final class MeetingRecordFixtures {
+public final class MeetingMinutesFixtures {
 
     public static final LocalDateTime START_AT = LocalDateTime.of(2026, 12, 15, 14, 0);
 
-    private MeetingRecordFixtures() {
+    private MeetingMinutesFixtures() {
     }
 
     public static <T> T withId(T entity, Long id) {

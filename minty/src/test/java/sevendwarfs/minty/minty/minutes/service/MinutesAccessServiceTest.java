@@ -17,26 +17,26 @@ import sevendwarfs.minty.minty.member.entity.Member;
 import sevendwarfs.minty.minty.member.entity.MemberStatus;
 import sevendwarfs.minty.minty.minutes.exception.MinutesErrorCode;
 import sevendwarfs.minty.minty.minutes.exception.MinutesException;
-import sevendwarfs.minty.minty.minutes.repository.MeetingRecordMeetingRepository;
-import sevendwarfs.minty.minty.minutes.repository.MeetingRecordParticipantRepository;
+import sevendwarfs.minty.minty.minutes.repository.MeetingMinutesMeetingRepository;
+import sevendwarfs.minty.minty.minutes.repository.MeetingMinutesParticipantRepository;
 import sevendwarfs.minty.minty.minutes.service.MinutesAccessService.AccessibleMeeting;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.BDDMockito.given;
-import static sevendwarfs.minty.minty.minutes.support.MeetingRecordFixtures.meeting;
-import static sevendwarfs.minty.minty.minutes.support.MeetingRecordFixtures.member;
-import static sevendwarfs.minty.minty.minutes.support.MeetingRecordFixtures.participant;
-import static sevendwarfs.minty.minty.minutes.support.MeetingRecordFixtures.withId;
+import static sevendwarfs.minty.minty.minutes.support.MeetingMinutesFixtures.meeting;
+import static sevendwarfs.minty.minty.minutes.support.MeetingMinutesFixtures.member;
+import static sevendwarfs.minty.minty.minutes.support.MeetingMinutesFixtures.participant;
+import static sevendwarfs.minty.minty.minutes.support.MeetingMinutesFixtures.withId;
 
 @ExtendWith(MockitoExtension.class)
 class MinutesAccessServiceTest {
 
     @Mock
-    private MeetingRecordMeetingRepository meetingRepository;
+    private MeetingMinutesMeetingRepository meetingRepository;
 
     @Mock
-    private MeetingRecordParticipantRepository participantRepository;
+    private MeetingMinutesParticipantRepository participantRepository;
 
     private MinutesAccessService minutesAccessService;
 

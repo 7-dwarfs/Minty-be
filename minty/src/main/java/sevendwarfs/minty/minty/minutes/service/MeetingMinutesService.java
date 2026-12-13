@@ -7,22 +7,22 @@ import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import sevendwarfs.minty.minty.minutes.dto.MeetingRecordResponseDTO;
-import sevendwarfs.minty.minty.minutes.dto.MeetingRecordResponseDTO.MeetingDTO;
-import sevendwarfs.minty.minty.minutes.dto.MeetingRecordResponseDTO.MinutesDTO;
-import sevendwarfs.minty.minty.minutes.dto.MeetingRecordResponseDTO.ParticipantDTO;
-import sevendwarfs.minty.minty.minutes.dto.MeetingRecordResponseDTO.ParticipantNameDTO;
-import sevendwarfs.minty.minty.minutes.dto.MeetingRecordResponseDTO.SegmentDTO;
-import sevendwarfs.minty.minty.minutes.dto.MeetingRecordResponseDTO.TranscriptDTO;
-import sevendwarfs.minty.minty.minutes.dto.MeetingRecordResponseDTO.ViewerDTO;
+import sevendwarfs.minty.minty.minutes.dto.MeetingMinutesResponseDTO;
+import sevendwarfs.minty.minty.minutes.dto.MeetingMinutesResponseDTO.MeetingDTO;
+import sevendwarfs.minty.minty.minutes.dto.MeetingMinutesResponseDTO.MinutesDTO;
+import sevendwarfs.minty.minty.minutes.dto.MeetingMinutesResponseDTO.ParticipantDTO;
+import sevendwarfs.minty.minty.minutes.dto.MeetingMinutesResponseDTO.ParticipantNameDTO;
+import sevendwarfs.minty.minty.minutes.dto.MeetingMinutesResponseDTO.SegmentDTO;
+import sevendwarfs.minty.minty.minutes.dto.MeetingMinutesResponseDTO.TranscriptDTO;
+import sevendwarfs.minty.minty.minutes.dto.MeetingMinutesResponseDTO.ViewerDTO;
 import sevendwarfs.minty.minty.meeting.entity.Meeting;
 import sevendwarfs.minty.minty.meeting.entity.MeetingParticipant;
 import sevendwarfs.minty.minty.meeting.entity.ParticipantRole;
 import sevendwarfs.minty.minty.member.entity.Member;
 import sevendwarfs.minty.minty.minutes.entity.Minutes;
 import sevendwarfs.minty.minty.minutes.entity.MinutesStatus;
-import sevendwarfs.minty.minty.minutes.repository.MeetingRecordSegmentRepository;
-import sevendwarfs.minty.minty.minutes.repository.MeetingRecordTranscriptRepository;
+import sevendwarfs.minty.minty.minutes.repository.MeetingMinutesSegmentRepository;
+import sevendwarfs.minty.minty.minutes.repository.MeetingMinutesTranscriptRepository;
 import sevendwarfs.minty.minty.minutes.repository.MinutesRepository;
 import sevendwarfs.minty.minty.recording.entity.Transcript;
 import sevendwarfs.minty.minty.recording.entity.TranscriptStatus;
@@ -33,18 +33,18 @@ import tools.jackson.databind.ObjectMapper;
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
-public class MeetingRecordService {
+public class MeetingMinutesService {
 
     private static final String WITHDRAWN_NAME = "탈퇴한 회원";
     private static final String UNKNOWN_NAME = "이름 없음";
 
     private final MinutesAccessService minutesAccessService;
-    private final MeetingRecordTranscriptRepository transcriptRepository;
-    private final MeetingRecordSegmentRepository segmentRepository;
+    private final MeetingMinutesTranscriptRepository transcriptRepository;
+    private final MeetingMinutesSegmentRepository segmentRepository;
     private final MinutesRepository minutesRepository;
     private final ObjectMapper objectMapper;
 
-    public MeetingRecordResponseDTO findMeetingRecord(Long meetingId, Long loginMemberId) {
+    public MeetingMinutesResponseDTO findMeetingMinutes(Long meetingId, Long loginMemberId) {
         AccessibleMeeting accessibleMeeting = minutesAccessService.findAccessibleMeeting(meetingId, loginMemberId);
         List<MeetingParticipant> participants = accessibleMeeting.participants();
         Map<Long, MeetingParticipant> participantsById = participants.stream()
@@ -55,7 +55,7 @@ public class MeetingRecordService {
                 && !MinutesAccessService.isWithdrawn(viewer)
                 && minutes.getStatus() == MinutesStatus.COMPLETED;
 
-        return new MeetingRecordResponseDTO(
+        return new MeetingMinutesResponseDTO(
                 toMeetingDTO(accessibleMeeting.meeting(), participants),
                 findTranscript(meetingId),
                 minutes,

@@ -21,28 +21,28 @@ import sevendwarfs.minty.minty.meeting.entity.ParticipantRole;
 import sevendwarfs.minty.minty.member.entity.Member;
 import sevendwarfs.minty.minty.member.entity.MemberStatus;
 import sevendwarfs.minty.minty.member.entity.Organization;
-import sevendwarfs.minty.minty.minutes.dto.MeetingRecordResponseDTO;
+import sevendwarfs.minty.minty.minutes.dto.MeetingMinutesResponseDTO;
 import sevendwarfs.minty.minty.minutes.entity.MinutesStatus;
 import sevendwarfs.minty.minty.recording.entity.Recording;
 import sevendwarfs.minty.minty.recording.entity.Transcript;
 import sevendwarfs.minty.minty.recording.entity.TranscriptStatus;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static sevendwarfs.minty.minty.minutes.support.MeetingRecordFixtures.member;
-import static sevendwarfs.minty.minty.minutes.support.MeetingRecordFixtures.meeting;
-import static sevendwarfs.minty.minty.minutes.support.MeetingRecordFixtures.minutes;
-import static sevendwarfs.minty.minty.minutes.support.MeetingRecordFixtures.minutesDocument;
-import static sevendwarfs.minty.minty.minutes.support.MeetingRecordFixtures.organization;
-import static sevendwarfs.minty.minty.minutes.support.MeetingRecordFixtures.participant;
-import static sevendwarfs.minty.minty.minutes.support.MeetingRecordFixtures.recording;
-import static sevendwarfs.minty.minty.minutes.support.MeetingRecordFixtures.room;
-import static sevendwarfs.minty.minty.minutes.support.MeetingRecordFixtures.segment;
-import static sevendwarfs.minty.minty.minutes.support.MeetingRecordFixtures.transcript;
+import static sevendwarfs.minty.minty.minutes.support.MeetingMinutesFixtures.member;
+import static sevendwarfs.minty.minty.minutes.support.MeetingMinutesFixtures.meeting;
+import static sevendwarfs.minty.minty.minutes.support.MeetingMinutesFixtures.minutes;
+import static sevendwarfs.minty.minty.minutes.support.MeetingMinutesFixtures.minutesDocument;
+import static sevendwarfs.minty.minty.minutes.support.MeetingMinutesFixtures.organization;
+import static sevendwarfs.minty.minty.minutes.support.MeetingMinutesFixtures.participant;
+import static sevendwarfs.minty.minty.minutes.support.MeetingMinutesFixtures.recording;
+import static sevendwarfs.minty.minty.minutes.support.MeetingMinutesFixtures.room;
+import static sevendwarfs.minty.minty.minutes.support.MeetingMinutesFixtures.segment;
+import static sevendwarfs.minty.minty.minutes.support.MeetingMinutesFixtures.transcript;
 
 @SpringBootTest(properties = "spring.jpa.properties.hibernate.generate_statistics=true")
 @ActiveProfiles("test")
 @Transactional
-class MeetingRecordQueryCountTest {
+class MeetingMinutesQueryCountTest {
 
     @Autowired
     private EntityManager entityManager;
@@ -51,11 +51,11 @@ class MeetingRecordQueryCountTest {
     private EntityManagerFactory entityManagerFactory;
 
     @Autowired
-    private MeetingRecordService meetingRecordService;
+    private MeetingMinutesService meetingMinutesService;
 
     @Test
     @DisplayName("참여자와 발화가 2개에서 6개로 늘어도 SQL은 5번이다")
-    void findMeetingRecord_constantQueryCount() {
+    void findMeetingMinutes_constantQueryCount() {
         // given
         Fixture small = createFixture(2, "small");
         Fixture large = createFixture(6, "large");
@@ -65,20 +65,20 @@ class MeetingRecordQueryCountTest {
 
         // when
         statistics.clear();
-        MeetingRecordResponseDTO smallResponse =
-                meetingRecordService.findMeetingRecord(small.meetingId(), small.hostId());
+        MeetingMinutesResponseDTO smallResponse =
+                meetingMinutesService.findMeetingMinutes(small.meetingId(), small.hostId());
         long smallCount = statistics.getPrepareStatementCount();
         entityManager.clear();
         statistics.clear();
-        MeetingRecordResponseDTO largeResponse =
-                meetingRecordService.findMeetingRecord(large.meetingId(), large.hostId());
+        MeetingMinutesResponseDTO largeResponse =
+                meetingMinutesService.findMeetingMinutes(large.meetingId(), large.hostId());
         long largeCount = statistics.getPrepareStatementCount();
 
         // then
         assertThat(smallCount).isEqualTo(5L);
         assertThat(largeCount).isEqualTo(smallCount);
-        assertRecord(smallResponse, small);
-        assertRecord(largeResponse, large);
+        assertMinutesView(smallResponse, small);
+        assertMinutesView(largeResponse, large);
         assertThat(statistics.getPrepareStatementCount()).isEqualTo(largeCount);
     }
 
@@ -110,7 +110,7 @@ class MeetingRecordQueryCountTest {
         return new Fixture(meeting.getId(), hostMember.getId(), count, recordingIds);
     }
 
-    private void assertRecord(MeetingRecordResponseDTO response, Fixture fixture) {
+    private void assertMinutesView(MeetingMinutesResponseDTO response, Fixture fixture) {
         assertThat(response.getMeeting().getRoomName()).isEqualTo("사내 회의실");
         assertThat(response.getMeeting().getLocation()).isNull();
         assertThat(response.getMeeting().getParticipants()).hasSize(fixture.count());

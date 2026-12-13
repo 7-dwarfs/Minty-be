@@ -9,7 +9,7 @@ import tools.jackson.databind.JsonNode;
 
 @Getter
 @AllArgsConstructor
-public class MeetingRecordResponseDTO {
+public class MeetingMinutesResponseDTO {
 
     private final MeetingDTO meeting;
     private final TranscriptDTO transcript;

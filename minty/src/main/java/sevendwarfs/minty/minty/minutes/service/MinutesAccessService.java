@@ -11,8 +11,8 @@ import sevendwarfs.minty.minty.meeting.entity.ParticipantRole;
 import sevendwarfs.minty.minty.member.entity.MemberStatus;
 import sevendwarfs.minty.minty.minutes.exception.MinutesErrorCode;
 import sevendwarfs.minty.minty.minutes.exception.MinutesException;
-import sevendwarfs.minty.minty.minutes.repository.MeetingRecordMeetingRepository;
-import sevendwarfs.minty.minty.minutes.repository.MeetingRecordParticipantRepository;
+import sevendwarfs.minty.minty.minutes.repository.MeetingMinutesMeetingRepository;
+import sevendwarfs.minty.minty.minutes.repository.MeetingMinutesParticipantRepository;
 
 /**
  * 회의 참여자인지 확인합니다. 호스트이거나 초대를 수락한 탈퇴하지 않은 회원만 열람할 수 있습니다.
@@ -22,8 +22,8 @@ import sevendwarfs.minty.minty.minutes.repository.MeetingRecordParticipantReposi
 @Transactional(readOnly = true)
 public class MinutesAccessService {
 
-    private final MeetingRecordMeetingRepository meetingRepository;
-    private final MeetingRecordParticipantRepository participantRepository;
+    private final MeetingMinutesMeetingRepository meetingRepository;
+    private final MeetingMinutesParticipantRepository participantRepository;
 
     public AccessibleMeeting findAccessibleMeeting(Long meetingId, Long loginMemberId) {
         Meeting meeting = meetingRepository.findWithRoomById(meetingId)

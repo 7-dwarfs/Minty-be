@@ -9,7 +9,7 @@ import sevendwarfs.minty.minty.recording.entity.TranscriptSegment;
 /**
  * 회의 기록 조회용으로 전사 구간을 녹음 순서와 시작 시각 순서로 읽습니다.
  */
-public interface MeetingRecordSegmentRepository extends JpaRepository<TranscriptSegment, Long> {
+public interface MeetingMinutesSegmentRepository extends JpaRepository<TranscriptSegment, Long> {
 
     @Query("""
             select s from TranscriptSegment s

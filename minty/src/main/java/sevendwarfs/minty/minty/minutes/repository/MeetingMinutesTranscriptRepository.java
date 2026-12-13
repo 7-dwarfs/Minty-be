@@ -9,7 +9,7 @@ import sevendwarfs.minty.minty.recording.entity.Transcript;
 /**
  * 회의 기록 조회용으로 회의의 전사 결과를 녹음 순서로 읽습니다.
  */
-public interface MeetingRecordTranscriptRepository extends JpaRepository<Transcript, Long> {
+public interface MeetingMinutesTranscriptRepository extends JpaRepository<Transcript, Long> {
 
     @Query("""
             select t from Transcript t
