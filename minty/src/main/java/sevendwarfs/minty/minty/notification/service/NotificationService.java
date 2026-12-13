@@ -9,10 +9,16 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 import sevendwarfs.minty.minty.common.dto.ApiResponse;
 import sevendwarfs.minty.minty.common.dto.ResponseMessage;
+import sevendwarfs.minty.minty.meeting.entity.Meeting;
+import sevendwarfs.minty.minty.member.entity.Member;
 import sevendwarfs.minty.minty.notification.dto.NotificationResponse;
+import sevendwarfs.minty.minty.notification.entity.Notification;
+import sevendwarfs.minty.minty.notification.entity.NotificationType;
+import sevendwarfs.minty.minty.notification.repository.NotificationRepository;
 
 /**
  * 알림 생성, 발송과 읽음 상태 관리를 처리합니다.
@@ -22,7 +28,22 @@ import sevendwarfs.minty.minty.notification.dto.NotificationResponse;
 @Slf4j
 public class NotificationService {
 
+    private final NotificationRepository notificationRepository;
     private final ConcurrentMap<Long, CopyOnWriteArrayList<SseEmitter>> emitters = new ConcurrentHashMap<>();
+
+    @Transactional
+    public NotificationResponse createNotification(Member receiver, Meeting meeting, Member actor,
+            NotificationType type, String message) {
+        Notification notification = notificationRepository.save(Notification.builder()
+                .receiver(receiver)
+                .meeting(meeting)
+                .actor(actor)
+                .type(type)
+                .message(message)
+                .build());
+        return new NotificationResponse(notification.getId(), meeting == null ? null : meeting.getId(),
+                notification.getType(), notification.getMessage(), notification.getCreatedAt());
+    }
 
     public SseEmitter subscribeNotifications(Long memberId) {
         SseEmitter emitter = new SseEmitter();

@@ -18,6 +18,7 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 import sevendwarfs.minty.minty.common.dto.ApiResponse;
 import sevendwarfs.minty.minty.notification.dto.NotificationResponse;
 import sevendwarfs.minty.minty.notification.entity.NotificationType;
+import sevendwarfs.minty.minty.notification.repository.NotificationRepository;
 
 class NotificationServiceTest {
 
@@ -25,7 +26,7 @@ class NotificationServiceTest {
     @DisplayName("회원의 모든 연결에 공통 응답으로 감싼 알림을 전송한다")
     void sendNotification_sendsToEveryConnection() throws IOException {
         // given
-        NotificationService service = new NotificationService();
+        NotificationService service = new NotificationService(mock(NotificationRepository.class));
         SseEmitter first = mock(SseEmitter.class);
         SseEmitter second = mock(SseEmitter.class);
         addConnections(service, 1L, first, second);
@@ -52,7 +53,7 @@ class NotificationServiceTest {
     @DisplayName("전송 실패한 연결을 제거하고 다른 연결에는 전송한다")
     void sendNotification_removesFailedConnection() throws IOException {
         // given
-        NotificationService service = new NotificationService();
+        NotificationService service = new NotificationService(mock(NotificationRepository.class));
         SseEmitter failed = mock(SseEmitter.class);
         SseEmitter active = mock(SseEmitter.class);
         ConcurrentMap<Long, CopyOnWriteArrayList<SseEmitter>> emitters = addConnections(service, 1L, failed, active);
