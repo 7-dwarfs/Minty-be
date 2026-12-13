@@ -18,6 +18,8 @@ import sevendwarfs.minty.minty.member.entity.Member;
 import sevendwarfs.minty.minty.notification.dto.NotificationResponse;
 import sevendwarfs.minty.minty.notification.entity.Notification;
 import sevendwarfs.minty.minty.notification.entity.NotificationType;
+import sevendwarfs.minty.minty.notification.exception.NotificationAccessDeniedException;
+import sevendwarfs.minty.minty.notification.exception.NotificationNotFoundException;
 import sevendwarfs.minty.minty.notification.repository.NotificationRepository;
 
 /**
@@ -30,6 +32,16 @@ public class NotificationService {
 
     private final NotificationRepository notificationRepository;
     private final ConcurrentMap<Long, CopyOnWriteArrayList<SseEmitter>> emitters = new ConcurrentHashMap<>();
+
+    @Transactional
+    public void markAsRead(Long notificationId, Long memberId) {
+        Notification notification = notificationRepository.findForReadUpdate(notificationId)
+                .orElseThrow(NotificationNotFoundException::new);
+        if (!notification.getReceiver().getId().equals(memberId)) {
+            throw new NotificationAccessDeniedException();
+        }
+        notification.markAsRead();
+    }
 
     @Transactional
     public NotificationResponse createNotification(Member receiver, Meeting meeting, Member actor,
