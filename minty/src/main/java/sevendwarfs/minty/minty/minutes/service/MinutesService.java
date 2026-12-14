@@ -83,10 +83,11 @@ public class MinutesService {
     // TODO(#72): recording 도메인에 조회 서비스가 생기면 그 서비스로 바꿉니다.
     private String findTranscriptText(long meetingId) {
         List<String> contents = entityManager.createQuery("""
-                        select s.content from TranscriptSegment s
-                        where s.transcript.recording.meeting.id = :meetingId
-                          and s.transcript.status = sevendwarfs.minty.minty.recording.entity.TranscriptStatus.DONE
-                        order by s.transcript.recording.id, s.startMs
+                        select s.content from Transcript s
+                        where s.recording.meeting.id = :meetingId
+                          and s.status = sevendwarfs.minty.minty.recording.entity.TranscriptStatus.DONE
+                          and s.content is not null
+                        order by s.recording.id
                         """, String.class)
                 .setParameter("meetingId", meetingId)
                 .getResultList();
