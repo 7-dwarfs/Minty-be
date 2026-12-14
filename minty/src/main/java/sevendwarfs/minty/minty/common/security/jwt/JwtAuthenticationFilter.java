@@ -49,10 +49,12 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 SecurityContextHolder.getContext().setAuthentication(authentication);
             } catch (ExpiredJwtException exception) {
                 log.debug("JWT 인증에 실패했습니다. exception={}", exception.getClass().getSimpleName());
-                response.sendError(HttpStatus.UNAUTHORIZED.value());
+                JwtSecurityErrorResponse.write(response, HttpStatus.UNAUTHORIZED, "TOKEN_EXPIRED");
                 return;
             } catch (JwtException | IllegalArgumentException exception) {
                 log.debug("JWT 인증에 실패했습니다. exception={}", exception.getClass().getSimpleName());
+                JwtSecurityErrorResponse.write(response, HttpStatus.UNAUTHORIZED, "INVALID_TOKEN");
+                return;
             }
         }
 
