@@ -3,34 +3,22 @@ package sevendwarfs.minty.minty.notification;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import jakarta.persistence.EntityManager;
-import jakarta.servlet.FilterChain;
-import jakarta.servlet.ServletException;
-import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
-import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.LocalDateTime;
-import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.web.server.LocalServerPort;
-import org.springframework.context.annotation.Bean;
-import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
-import org.springframework.security.config.annotation.web.builders.HttpSecurity;
-import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.security.web.SecurityFilterChain;
-import org.springframework.security.web.authentication.AnonymousAuthenticationFilter;
+import org.springframework.http.HttpHeaders;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.springframework.web.filter.OncePerRequestFilter;
+import sevendwarfs.minty.minty.common.security.jwt.JwtTokenProvider;
 import sevendwarfs.minty.minty.member.entity.AuthProvider;
 import sevendwarfs.minty.minty.member.entity.Member;
 import sevendwarfs.minty.minty.notification.entity.Notification;
@@ -52,6 +40,9 @@ class NotificationReadIntegrationTest {
 
     @Autowired
     private NotificationRepository repository;
+
+    @Autowired
+    private JwtTokenProvider jwtTokenProvider;
 
     @Test
     @DisplayName("본인 알림 읽음 처리와 반복 요청은 최초 읽은 시각을 유지한다")
@@ -99,33 +90,11 @@ class NotificationReadIntegrationTest {
                 .uri(URI.create("http://localhost:" + port + "/api/notifications/" + notificationId + "/read"))
                 .method("PATCH", HttpRequest.BodyPublishers.noBody());
         if (memberId != null) {
-            request.header("X-Test-Member-Id", memberId.toString());
+            request.header(HttpHeaders.AUTHORIZATION,
+                    JwtTokenProvider.BEARER_PREFIX + jwtTokenProvider.createAccessToken(memberId));
         }
         try (HttpClient client = HttpClient.newHttpClient()) {
             return client.send(request.build(), HttpResponse.BodyHandlers.ofString());
-        }
-    }
-
-    @TestConfiguration
-    static class TestSecurityConfiguration {
-
-        @Bean
-        SecurityFilterChain testSecurityFilterChain(HttpSecurity http) throws Exception {
-            return http.csrf(csrf -> csrf.disable())
-                    .authorizeHttpRequests(authorize -> authorize.anyRequest().permitAll())
-                    .addFilterBefore(new OncePerRequestFilter() {
-                        @Override
-                        protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response,
-                                FilterChain chain) throws ServletException, IOException {
-                            String id = request.getHeader("X-Test-Member-Id");
-                            if (id != null) {
-                                SecurityContextHolder.getContext().setAuthentication(
-                                        new UsernamePasswordAuthenticationToken(Long.valueOf(id), null, List.of()));
-                            }
-                            chain.doFilter(request, response);
-                        }
-                    }, AnonymousAuthenticationFilter.class)
-                    .build();
         }
     }
 }
