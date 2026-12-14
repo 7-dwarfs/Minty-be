@@ -25,6 +25,10 @@ spring:
 frontend:
   origin: ${FRONTEND_ORIGIN:http://localhost:5173}
 
+# 녹음 파일을 저장할 폴더. 상대 경로면 서버를 실행한 폴더 기준이다. DB의 recordings.file_path는 이 폴더 기준 상대 경로다.
+recording:
+  storage-dir: ${RECORDING_STORAGE_DIR:./storage/recordings}
+
 jwt:
   secret: ${JWT_SECRET:replace-with-at-least-32-character-secret}
   access-token-expiration: ${JWT_ACCESS_TOKEN_EXPIRATION:3600000}

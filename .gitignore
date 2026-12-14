@@ -46,6 +46,10 @@ bin/
 .springBeans
 .sts4-cache/
 
+# Recording files (local storage; never commit real meeting audio)
+storage/
+*.webm
+
 # Logs / operating system files
 logs/
 *.log
