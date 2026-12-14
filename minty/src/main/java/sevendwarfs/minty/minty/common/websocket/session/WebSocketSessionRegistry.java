@@ -21,12 +21,18 @@ public class WebSocketSessionRegistry {
     }
     // 세션아이디로 세션을 찾음 - optional변수형을 넣은것은 세션이 없을수도 있기때문에 명시적으로 처리ㅏ
     public Optional<ClientSession> findBySessionId(String sessionId) {
+        if (sessionId == null) {
+            return Optional.empty();
+        }
         return Optional.ofNullable(
                 sessionsBySessionId.get(sessionId)
         );
     }
     //peer아이디로 세션을 찾음 - optional변수형을 넣은것은 세션이 없을수도 있기때문에 명시적으로 처리ㅏ
     public Optional<ClientSession> findByPeerId(String peerId) {
+        if (peerId == null) {
+            return Optional.empty();
+        }
         return Optional.ofNullable(
                 sessionsByPeerId.get(peerId)
         );

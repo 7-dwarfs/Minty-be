@@ -3,14 +3,12 @@ package sevendwarfs.minty.minty.common.websocket.codec;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 import org.springframework.web.socket.TextMessage;
 import sevendwarfs.minty.minty.common.websocket.message.WebsocketEnvelope;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
-@Slf4j
 @Component
 @RequiredArgsConstructor
 public class WebSocketMessageCodec {
@@ -19,10 +17,7 @@ public class WebSocketMessageCodec {
 
     public WebsocketEnvelope decode(TextMessage message) throws JsonProcessingException {
 
-        //Websocket통신시 유실확인
-        String payload = message.getPayload();
-        log.info("Received payload: {}", payload);
-
+        // payload에는 SDP의 ICE 비밀번호가 들어 있어 로그에 남기지 않는다.
         return objectMapper.readValue(message.getPayload(), WebsocketEnvelope.class);
     }
 

@@ -285,9 +285,9 @@ JSON에서는 ISO-8601 형식(`2026-12-15T14:00:00`)을 씁니다. 저장 기준
 
 ## 7. 설정과 비밀값
 
-- `application*.yaml`·`application*.yml`·`application*.properties`와 `.env`는 `.gitignore`에 있어 커밋되지 않습니다. 예외는 예시 파일(`application.example.yaml`, `.env.example`)과 테스트 프로필(`application-test.yaml`)입니다.
-- 설정 키를 새로 추가하면 같은 PR에서 `minty/src/main/resources/application.example.yaml`에 가짜 값과 함께 추가합니다. 환경 변수를 새로 쓰면 저장소 루트의 `.env.example`에도 추가합니다. 다른 팀원이 이 파일들을 복사해 자기 설정을 만듭니다.
-- 비밀값은 환경 변수로 받습니다. 예: `api-key: ${OPENAI_API_KEY:}` (`application.example.yaml`)
+- `application*.yaml`·`application*.yml`·`application*.properties`와 `.env`는 `.gitignore`에 있어 커밋되지 않습니다. 예외는 예시 파일 (`application.yaml`, `.env.example`)과 테스트 프로필 (`application-test.yaml`)입니다.
+- 설정 키를 새로 추가하면 같은 PR에서 `../minty/src/main/resources/application.yaml`에 가짜 값과 함께 추가합니다. 환경 변수를 새로 쓰면 저장소 루트의 `.env.example`에도 추가합니다. 다른 팀원이 이 파일들을 복사해 자기 설정을 만듭니다.
+- 비밀값은 환경 변수로 받습니다. 예: `api-key: ${OPENAI_API_KEY:}` (`application.yaml`)
 - 테스트 설정은 `minty/src/test/resources/application-test.yaml`(H2 메모리 DB, 가짜 키)에 둡니다. 여기에도 실제 비밀값을 넣지 않습니다.
 - URL, 키, 모델 이름, 파일 경로를 코드에 직접 쓰지 않고 설정에서 읽습니다(`@Value`, `@ConfigurationProperties`).
 

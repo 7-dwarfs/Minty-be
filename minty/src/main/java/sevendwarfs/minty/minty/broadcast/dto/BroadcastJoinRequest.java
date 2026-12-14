@@ -1,5 +1,6 @@
 package sevendwarfs.minty.minty.broadcast.dto;
 
+import jakarta.validation.constraints.NotNull;
 import sevendwarfs.minty.minty.broadcast.type.BroadcastRole;
 
 /**
@@ -7,6 +8,6 @@ import sevendwarfs.minty.minty.broadcast.type.BroadcastRole;
  */
 public record BroadcastJoinRequest(
     long meetingId,
-    BroadcastRole role
+    @NotNull BroadcastRole role
 ) {
 }

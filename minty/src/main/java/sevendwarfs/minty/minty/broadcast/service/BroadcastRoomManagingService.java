@@ -2,6 +2,7 @@ package sevendwarfs.minty.minty.broadcast.service;
 
 import org.springframework.stereotype.Service;
 import sevendwarfs.minty.minty.broadcast.room.BroadcastRoom;
+import sevendwarfs.minty.minty.broadcast.type.BroadcastJoinError;
 import sevendwarfs.minty.minty.broadcast.type.BroadcastRole;
 
 import java.util.Map;
@@ -20,15 +21,15 @@ public class BroadcastRoomManagingService {
     /*createRoom 메서드
     - 호스트가 최초 입장시 방을 생성하고 반환한다.
     */
-    public synchronized Optional<BroadcastRoom> createRoom (long meetingId, String hostPeerId) {
+    public synchronized JoinResult createRoom (long meetingId, String hostPeerId) {
         // 동일한 WebSocket 연결이 이미 다른 방에 참여 중인 경우
         if (meetingIdByPeerId.containsKey(hostPeerId)) {
-            return Optional.empty();
+            return JoinResult.failure(BroadcastJoinError.ALREADY_JOINED);
         }
 
         // 해당 회의의 방송방이 이미 존재하는 경우
         if (broadcastRooms.containsKey(meetingId)) {
-            return Optional.empty();
+            return JoinResult.failure(BroadcastJoinError.ROOM_ALREADY_EXISTS);
         }
 
         BroadcastRoom room =
@@ -38,38 +39,42 @@ public class BroadcastRoomManagingService {
             room.joinHost(hostPeerId);
 
         if (!joined) {
-            return Optional.empty();
+            return JoinResult.failure(BroadcastJoinError.ROOM_ALREADY_EXISTS);
         }
 
         broadcastRooms.put(meetingId, room);
         meetingIdByPeerId.put(hostPeerId, meetingId);
 
-        return Optional.of(room);
+        return JoinResult.success(room);
     }
     /*  joinViewer 메서드
      * 호스트가 최초 입장시 방을 생성하고 반환한다.
      */
-    public synchronized Optional<BroadcastRoom> joinViewer(long meetingId, String viewerPeerId) {
+    public synchronized JoinResult joinViewer(long meetingId, String viewerPeerId) {
 
         //이미 방송중인 방에 참여중인 경우
         if(meetingIdByPeerId.containsKey(viewerPeerId)) {
-            return Optional.empty();
+            return JoinResult.failure(BroadcastJoinError.ALREADY_JOINED);
         }
         BroadcastRoom room = broadcastRooms.get(meetingId);
 
         if(room == null) {
-            return Optional.empty();
+            return JoinResult.failure(BroadcastJoinError.ROOM_NOT_FOUND);
+        }
+
+        if (room.getViewerPeerIds().size() >= BroadcastRoom.MAX_VIEWER_COUNT) {
+            return JoinResult.failure(BroadcastJoinError.ROOM_FULL);
         }
 
         boolean joined =
             room.joinViewer(viewerPeerId);
 
         if (!joined) {
-            return Optional.empty();
+            return JoinResult.failure(BroadcastJoinError.ALREADY_JOINED);
         }
 
         meetingIdByPeerId.put(viewerPeerId, meetingId);
-        return Optional.of(room);
+        return JoinResult.success(room);
     }
     /*
      * meetingId로 방송방을 조회한다.
@@ -231,6 +236,27 @@ public class BroadcastRoomManagingService {
      *
      * 클라이언트에 전송하는 DTO는 아니다.
      */
+    /*
+     * 입장 시도 결과를 Service에 전달하는 내부 자료형이다.
+     * 실패하면 room은 null이고 error에 거절 사유가 들어간다.
+     */
+    public record JoinResult(
+        BroadcastRoom room,
+        BroadcastJoinError error
+    ) {
+        static JoinResult success(BroadcastRoom room) {
+            return new JoinResult(room, null);
+        }
+
+        static JoinResult failure(BroadcastJoinError error) {
+            return new JoinResult(null, error);
+        }
+
+        public boolean isSuccess() {
+            return error == null;
+        }
+    }
+
     public record LeaveResult(
         long meetingId,
         String leavingPeerId,

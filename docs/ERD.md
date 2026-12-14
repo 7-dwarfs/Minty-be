@@ -430,7 +430,7 @@ ERDCloud의 "[organization_join_requests · organization_admins]", "[meeting_loc
 
 - 테이블 이름은 snake_case 복수형, 컬럼 이름은 snake_case입니다.
 - id는 `BIGINT AUTO_INCREMENT`, 시각은 `DATETIME(6)`입니다. 모든 테이블에 `created_at`, `updated_at`이 있습니다.
-- 시각은 한국 시간(Asia/Seoul)으로 저장합니다(12월 8일 결정). `DATETIME(6)`은 시간대를 저장하지 않으므로 서버(JVM), DB 연결, JSON 변환의 시간대를 모두 Asia/Seoul로 맞추고, Java에서는 `LocalDateTime`을 씁니다. `application.example.yaml`의 DB 주소에는 이미 `serverTimezone=Asia/Seoul`이 있습니다.
+- 시각은 한국 시간 (Asia/Seoul)으로 저장합니다 (12월 8일 결정). `DATETIME(6)`은 시간대를 저장하지 않으므로 서버 (JVM), DB 연결, JSON 변환의 시간대를 모두 Asia/Seoul로 맞추고, Java에서는 `LocalDateTime`을 씁니다. `application.yaml`의 DB 주소에는 이미 `serverTimezone=Asia/Seoul`이 있습니다.
 - 상태·유형(enum)은 순서 번호가 아니라 이름 문자열(`VARCHAR`)로 저장합니다. 순서 번호로 저장하면 enum 순서를 바꿀 때 기존 데이터의 의미가 틀어집니다. 허용하는 값은 컬럼 설명에 적었습니다.
 - 외래 키는 `ON DELETE` 옵션을 두지 않아, 참조하는 행이 있으면 상위 행을 지울 수 없습니다. 그래서 회원은 탈퇴 상태로, 참여자는 초대 취소(`CANCELED`)로 바꾸고 행은 지우지 않습니다.
 - 외래 키 이름은 `fk_<테이블>_<컬럼>`, UNIQUE는 `uk_`, 조회 인덱스는 `idx_`로 시작합니다.

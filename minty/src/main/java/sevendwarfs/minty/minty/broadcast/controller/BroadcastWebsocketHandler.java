@@ -64,6 +64,11 @@ public class BroadcastWebsocketHandler implements WebSocketDomainHandler {
         }
 
     }
+    @Override
+    public void onDisconnect(ClientSession session) throws IOException {
+        broadcastService.disconnect(session);
+    }
+
     private void handleJoin(
         ClientSession sender,
         WebsocketEnvelope envelope

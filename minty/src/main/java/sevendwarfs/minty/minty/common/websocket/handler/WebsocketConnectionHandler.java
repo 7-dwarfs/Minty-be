@@ -12,6 +12,9 @@ import sevendwarfs.minty.minty.common.websocket.message.WebsocketEnvelope;
 import sevendwarfs.minty.minty.common.websocket.session.ClientSession;
 import sevendwarfs.minty.minty.common.websocket.session.WebSocketSessionRegistry;
 
+import org.springframework.web.socket.CloseStatus;
+
+import java.io.IOException;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicLong;
 
@@ -35,14 +38,14 @@ public class WebsocketConnectionHandler extends TextWebSocketHandler {
 
         ClientSession clientSession = new ClientSession(session, memberId);
         sessionRegistry.registerSession(clientSession);
-        log.info("New websocket connection established. memberId: {}, session: {}", memberId, session);
+        log.info("New websocket connection established. memberId: {}", memberId);
 
     }
 
     @Override
     protected void handleTextMessage(WebSocketSession session, TextMessage message) throws Exception {
+        // envelope payload에는 SDP의 ICE 비밀번호가 들어 있어 로그에 남기지 않는다.
         WebsocketEnvelope envelope = codec.decode(message);
-        log.info("Received websocket message. envelope: {}", envelope);
 
         Optional<ClientSession> sender =
             sessionRegistry.findBySessionId(session.getId());
@@ -56,5 +59,23 @@ public class WebsocketConnectionHandler extends TextWebSocketHandler {
             envelope
         );
 
+    }
+
+    // LEAVE 없이 연결이 끊겨도 방과 세션을 정리한다.
+    @Override
+    public void afterConnectionClosed(WebSocketSession session, CloseStatus status) {
+        try {
+            sessionRegistry.findBySessionId(session.getId())
+                .ifPresent(clientSession -> {
+                    try {
+                        messageRouter.onDisconnect(clientSession);
+                    } catch (IOException exception) {
+                        log.warn("Failed to clean up disconnected session. sessionId: {}",
+                            session.getId(), exception);
+                    }
+                });
+        } finally {
+            sessionRegistry.remove(session.getId());
+        }
     }
 }

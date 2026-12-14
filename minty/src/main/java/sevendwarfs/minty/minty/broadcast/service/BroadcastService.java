@@ -4,6 +4,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import sevendwarfs.minty.minty.broadcast.dto.BroadcastEndedResponse;
+import sevendwarfs.minty.minty.broadcast.dto.BroadcastErrorResponse;
 import sevendwarfs.minty.minty.broadcast.dto.BroadcastJoinRequest;
 import sevendwarfs.minty.minty.broadcast.dto.BroadcastJoinResponse;
 import sevendwarfs.minty.minty.broadcast.dto.BroadcastLeaveRequest;
@@ -11,6 +12,7 @@ import sevendwarfs.minty.minty.broadcast.dto.PeerEventResponse;
 import sevendwarfs.minty.minty.broadcast.dto.SignalRequest;
 import sevendwarfs.minty.minty.broadcast.dto.SignalResponse;
 import sevendwarfs.minty.minty.broadcast.room.BroadcastRoom;
+import sevendwarfs.minty.minty.broadcast.type.BroadcastJoinError;
 import sevendwarfs.minty.minty.broadcast.type.BroadcastRole;
 import sevendwarfs.minty.minty.broadcast.type.SignalMsgTypeForBroadcast;
 import sevendwarfs.minty.minty.common.websocket.codec.WebSocketMessageCodec;
@@ -41,23 +43,24 @@ public class BroadcastService {
     * 호스트와 시청자를 분기하여 처리한다.
     * */
     public void join(ClientSession sender, String requestId, BroadcastJoinRequest request) throws IOException {
-        //
+        if (request.role() == null) {
+            sendError(sender, requestId, request.meetingId(),
+                BroadcastJoinError.INVALID_ROLE);
+            return;
+        }
         if(request.role() == BroadcastRole.HOST) {
             joinHost(sender, requestId, request);
             return;
         }
-        if(request.role() == BroadcastRole.VIEWER) {
-            joinViewer(sender, requestId, request);
-            return;
-        }
+        joinViewer(sender, requestId, request);
     }
     /*
     * 호스트 입장시 처리 메서드
     * */
     private void joinHost(ClientSession sender, String requestId , BroadcastJoinRequest request) throws IOException {
-        BroadcastRoom room = roomManager.createRoom(request.meetingId(),sender.getPeerId()).orElse(null);
-        // !!예외 처리 추후 구현 예정 !!
-        if(room == null) {
+        var result = roomManager.createRoom(request.meetingId(),sender.getPeerId());
+        if(!result.isSuccess()) {
+            sendError(sender, requestId, request.meetingId(), result.error());
             return;
         }
         // 방송 송출 응답 DTO 구성 - 호스트
@@ -69,11 +72,12 @@ public class BroadcastService {
      * 시청자 입장시 처리 메서드
      */
     private void joinViewer(ClientSession sender, String requestId , BroadcastJoinRequest request) throws IOException {
-        BroadcastRoom room = roomManager.joinViewer(request.meetingId(),sender.getPeerId()).orElse(null);
-        // !!예외 처리 추후 구현 예정 !!
-        if(room == null) {
+        var result = roomManager.joinViewer(request.meetingId(),sender.getPeerId());
+        if(!result.isSuccess()) {
+            sendError(sender, requestId, request.meetingId(), result.error());
             return;
         }
+        BroadcastRoom room = result.room();
         BroadcastJoinResponse response = new BroadcastJoinResponse(request.meetingId(),sender.getPeerId(), room.getHostPeerId(),BroadcastRole.VIEWER);
         send(sender, SignalMsgTypeForBroadcast.JOINED,requestId,response);
 
@@ -90,6 +94,15 @@ public class BroadcastService {
     /*
     * 방송 송출 응답 DTO를 websocket 공통 모듈의 envelope로 wrapping하여 전송한다
     * */
+    private void sendError(
+        ClientSession target,
+        String requestId,
+        long meetingId,
+        BroadcastJoinError error
+    ) throws IOException {
+        send(target, SignalMsgTypeForBroadcast.ERROR, requestId,
+            BroadcastErrorResponse.of(meetingId, error));
+    }
     private void send(ClientSession target, SignalMsgTypeForBroadcast type, String requestId, Object payload) throws IOException {
         WebsocketEnvelope envelope = new WebsocketEnvelope(DOMAIN,type.name(),requestId,codec.convertToPayload(payload));
         messageSender.send(target,envelope);
@@ -110,14 +123,20 @@ public class BroadcastService {
 
         processLeaveResult(result);
     }
-    private void notifyBroadcastEnded(BroadcastRoomManagingService.LeaveResult result) throws IOException {
+    private void notifyBroadcastEnded(BroadcastRoomManagingService.LeaveResult result) {
         BroadcastEndedResponse response = new BroadcastEndedResponse(result.meetingId());
         for(String viewerPeerId : result.viewerPeerIds()) {
             ClientSession viewerSession = sessionRegistry.findByPeerId(viewerPeerId).orElse(null);
             if(viewerSession == null) {
                 continue;
             }
-            send(viewerSession, SignalMsgTypeForBroadcast.BROADCAST_ENDED,null,response);
+            // 한 시청자에게 보내다 실패해도 나머지 시청자에게는 계속 알린다.
+            try {
+                send(viewerSession, SignalMsgTypeForBroadcast.BROADCAST_ENDED,null,response);
+            } catch (IOException exception) {
+                log.warn("Failed to send BROADCAST_ENDED. meetingId={}, viewerPeerId={}",
+                    result.meetingId(), viewerPeerId, exception);
+            }
         }
     }
     private void notifyViewerLeft(
