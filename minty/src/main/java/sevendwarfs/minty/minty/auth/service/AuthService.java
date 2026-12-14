@@ -51,7 +51,7 @@ public class AuthService implements OAuth2UserService<OAuth2UserRequest, OAuth2U
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public OAuth2User loadUser(OAuth2UserRequest request) {
         if (!"github".equals(request.getClientRegistration().getRegistrationId())) {
-            return userService.loadUser(request);
+            throw new OAuth2AuthenticationException("unsupported_provider");
         }
 
         OAuth2User user;
@@ -67,10 +67,14 @@ public class AuthService implements OAuth2UserService<OAuth2UserRequest, OAuth2U
         try {
             Member member = memberRepository.findByProviderAndProviderId(info.getProvider(), info.getProviderId())
                 .orElseGet(() -> registerMember(info));
+            if (member.getStatus() == MemberStatus.WITHDRAWN) {
+                member.reactivate(info.getName(), info.getEmail(), info.getProfileImageUrl());
+                member = memberRepository.saveAndFlush(member);
+            }
             if (member.getWithdrawnAt() != null || member.getStatus() != MemberStatus.ACTIVE) {
                 throw new OAuth2AuthenticationException("access_denied");
             }
-            return new GitHubUser(user, info, member);
+            return new GitHubOAuth2User(user, info, member);
         } catch (DataAccessException | TransactionException exception) {
             throw new OAuth2AuthenticationException("server_error");
         }
@@ -118,13 +122,13 @@ public class AuthService implements OAuth2UserService<OAuth2UserRequest, OAuth2U
     }
 
     @Getter
-    public static final class GitHubUser extends DefaultOAuth2User {
+    public static final class GitHubOAuth2User extends DefaultOAuth2User {
 
         private final OAuthUserInfoDTO userInfo;
         private final Long memberId;
         private final boolean profileCompleted;
 
-        GitHubUser(OAuth2User user, OAuthUserInfoDTO info, Member member) {
+        GitHubOAuth2User(OAuth2User user, OAuthUserInfoDTO info, Member member) {
             super(user.getAuthorities(), attributesWithEmail(user, info.getEmail()), "id");
             this.userInfo = info;
             this.memberId = member.getId();

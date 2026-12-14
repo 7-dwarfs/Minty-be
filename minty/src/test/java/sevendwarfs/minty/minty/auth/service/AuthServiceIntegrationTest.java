@@ -96,32 +96,29 @@ class AuthServiceIntegrationTest {
     }
 
     @Test
-    @DisplayName("탈퇴한 회원의 식별자가 익명화된 뒤 재가입하면 기존 행을 보존하고 새 회원을 생성한다")
-    void registersWithNewIdAfterWithdrawal() {
+    @DisplayName("탈퇴 후 재가입하면 기존 회원 행을 재활성화하고 OAuth 정보를 다시 저장한다")
+    void reactivatesExistingMemberAfterWithdrawal() {
         // given
         mockProfile(102);
         Long oldId = login().getMemberId();
         jdbc.update("""
-            UPDATE members SET provider_id = ?, status = 'WITHDRAWN', withdrawn_at = CURRENT_TIMESTAMP,
+            UPDATE members SET status = 'WITHDRAWN', withdrawn_at = CURRENT_TIMESTAMP,
                 name = NULL, email = NULL, profile_image_url = NULL WHERE id = ?
-            """, "withdrawn-" + oldId, oldId);
+            """, oldId);
 
         // when
-        var newUser = login();
+        var rejoined = login();
 
         // then
-        var old = members.findById(oldId).orElseThrow();
-        assertThat(old.getStatus()).isEqualTo(MemberStatus.WITHDRAWN);
-        assertThat(old.getWithdrawnAt()).isNotNull();
-        assertThat(old.getProviderId()).isEqualTo("withdrawn-" + oldId);
-        assertThat(old.getName()).isNull();
-        assertThat(old.getEmail()).isNull();
-        assertThat(old.getProfileImageUrl()).isNull();
-        assertThat(newUser.getMemberId()).isNotEqualTo(oldId);
-        var active = members.findByProviderAndProviderId(AuthProvider.GITHUB, "102").orElseThrow();
-        assertThat(active.getId()).isEqualTo(newUser.getMemberId());
-        assertThat(active.getStatus()).isEqualTo(MemberStatus.ACTIVE);
-        assertThat(active.isProfileCompleted()).isFalse();
+        var member = members.findById(oldId).orElseThrow();
+        assertThat(rejoined.getMemberId()).isEqualTo(oldId);
+        assertThat(member.getStatus()).isEqualTo(MemberStatus.ACTIVE);
+        assertThat(member.getWithdrawnAt()).isNull();
+        assertThat(member.getProviderId()).isEqualTo("102");
+        assertThat(member.getName()).isEqualTo("민트");
+        assertThat(member.getEmail()).isEqualTo("minty@example.org");
+        assertThat(member.getProfileImageUrl()).isEqualTo("https://example.org/avatar");
+        assertThat(member.isProfileCompleted()).isFalse();
     }
 
     @Test
@@ -158,8 +155,8 @@ class AuthServiceIntegrationTest {
         assertThat(members.count()).isEqualTo(before);
     }
 
-    private AuthService.GitHubUser login() {
-        return (AuthService.GitHubUser) authService.loadUser(request);
+    private AuthService.GitHubOAuth2User login() {
+        return (AuthService.GitHubOAuth2User) authService.loadUser(request);
     }
 
     private void mockProfile(int id) {

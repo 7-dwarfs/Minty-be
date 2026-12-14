@@ -69,6 +69,22 @@ class AuthServiceTest {
     }
 
     @Test
+    @DisplayName("GitHub가 아닌 제공자의 로그인을 거부한다")
+    void rejectsUnsupportedProvider() {
+        var registration = ClientRegistration.withClientRegistration(request.getClientRegistration())
+            .registrationId("google")
+            .build();
+        var otherRequest = new OAuth2UserRequest(registration, request.getAccessToken());
+
+        var error = catchThrowable(() -> service.loadUser(otherRequest));
+
+        assertThat(error).isInstanceOfSatisfying(OAuth2AuthenticationException.class,
+            exception -> assertThat(exception.getError().getErrorCode()).isEqualTo("unsupported_provider"));
+        verifyNoInteractions(members);
+        server.verify();
+    }
+
+    @Test
     @DisplayName("프로필에 공개 이메일이 없어도 인증된 기본 이메일을 가져온다")
     void findsPrivateEmail() {
         // given
@@ -83,7 +99,7 @@ class AuthServiceTest {
                 """, MediaType.APPLICATION_JSON));
 
         // when
-        var user = (AuthService.GitHubUser) service.loadUser(request);
+        var user = (AuthService.GitHubOAuth2User) service.loadUser(request);
 
         // then
         server.verify();
@@ -113,7 +129,7 @@ class AuthServiceTest {
                 """, MediaType.APPLICATION_JSON));
 
         // when
-        var user = (AuthService.GitHubUser) service.loadUser(request);
+        var user = (AuthService.GitHubOAuth2User) service.loadUser(request);
 
         // then
         assertThat(user.getUserInfo().getEmail()).isNull();
@@ -145,7 +161,7 @@ class AuthServiceTest {
         when(members.findByProviderAndProviderId(AuthProvider.GITHUB, "42")).thenReturn(Optional.of(existing));
 
         // when
-        var user = (AuthService.GitHubUser) service.loadUser(request);
+        var user = (AuthService.GitHubOAuth2User) service.loadUser(request);
 
         // then
         assertThat(user.getMemberId()).isEqualTo(17L);
@@ -154,20 +170,24 @@ class AuthServiceTest {
     }
 
     @Test
-    @DisplayName("탈퇴 회원은 인증을 거부하고 재등록하지 않는다")
-    void rejectsWithdrawnMember() {
+    @DisplayName("탈퇴 회원은 기존 계정을 재활성화하고 로그인한다")
+    void reactivatesWithdrawnMember() {
         // given
         expectEmptyEmails();
         Member withdrawn = mock(Member.class);
-        when(withdrawn.getStatus()).thenReturn(MemberStatus.WITHDRAWN);
+        when(withdrawn.getStatus()).thenReturn(MemberStatus.WITHDRAWN, MemberStatus.ACTIVE);
+        when(withdrawn.getId()).thenReturn(17L);
         when(members.findByProviderAndProviderId(AuthProvider.GITHUB, "42")).thenReturn(Optional.of(withdrawn));
+        when(members.saveAndFlush(withdrawn)).thenReturn(withdrawn);
 
         // when
-        var error = catchThrowable(() -> service.loadUser(request));
+        var user = (AuthService.GitHubOAuth2User) service.loadUser(request);
 
         // then
-        assertThat(error).isInstanceOf(OAuth2AuthenticationException.class);
-        verify(members, never()).saveAndFlush(any(Member.class));
+        assertThat(user.getMemberId()).isEqualTo(17L);
+        assertThat(user.isProfileCompleted()).isFalse();
+        verify(withdrawn).reactivate("민트", null, "https://example.org/avatar");
+        verify(members).saveAndFlush(withdrawn);
     }
 
     @Test
@@ -201,7 +221,7 @@ class AuthServiceTest {
         when(members.saveAndFlush(any(Member.class))).thenThrow(new DataIntegrityViolationException("duplicate"));
 
         // when
-        var user = (AuthService.GitHubUser) service.loadUser(request);
+        var user = (AuthService.GitHubOAuth2User) service.loadUser(request);
 
         // then
         assertThat(user.getMemberId()).isEqualTo(19L);

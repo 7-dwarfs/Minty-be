@@ -119,7 +119,7 @@ class GitHubOAuthLoginIntegrationTest {
             .andExpect(status().is3xxRedirection())
             .andExpect(authenticated().withAuthentication(authentication -> {
                 assertThat(authentication).isInstanceOf(OAuth2AuthenticationToken.class);
-                assertThat(authentication.getPrincipal()).isInstanceOfSatisfying(AuthService.GitHubUser.class,
+                assertThat(authentication.getPrincipal()).isInstanceOfSatisfying(AuthService.GitHubOAuth2User.class,
                     user -> assertThat(user.getMemberId()).isEqualTo(
                         members.findByProviderAndProviderId(AuthProvider.GITHUB, "501").orElseThrow().getId()));
             }));
