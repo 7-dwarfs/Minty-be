@@ -46,8 +46,11 @@ public class MeetingMinutesService {
     public MeetingMinutesResponseDTO findMeetingMinutes(Long meetingId, Long loginMemberId) {
         AccessibleMeeting accessibleMeeting = minutesAccessService.findAccessibleMeeting(meetingId, loginMemberId);
         List<MeetingParticipant> participants = accessibleMeeting.participants();
+        //participants의 List에 들어있는 데이터를 순서대로 처리하기 위해 Stream 생성
+        // 결과를 Map으로 수집하여 collect()로 처리, 참여자ID(!= 회원ID)를 Key, Function.identity를 통해 참여자 객체 자체를 Value로 반환
         Map<Long, MeetingParticipant> participantsById = participants.stream()
                 .collect(Collectors.toMap(MeetingParticipant::getId, Function.identity()));
+
         MinutesDTO minutes = findMinutes(meetingId, participantsById);
         MeetingParticipant viewer = accessibleMeeting.loginParticipant();
         boolean canEdit = MinutesAccessService.canRead(viewer)
@@ -111,6 +114,7 @@ public class MeetingMinutesService {
         return TranscriptStatus.DONE;
     }
 
+    // 회의록을 조회하고, 기존 참여자 정보에서 마지막 수정자를 찾아 응답 객체를 만든다.
     private MinutesDTO findMinutes(Long meetingId, Map<Long, MeetingParticipant> participantsById) {
         Minutes minutes = minutesRepository.findByMeetingId(meetingId).orElse(null);
         if (minutes == null || minutes.getStatus() != MinutesStatus.COMPLETED) {
@@ -123,6 +127,7 @@ public class MeetingMinutesService {
                 editor == null ? null : toParticipantNameDTO(editor), minutes.getUpdatedAt());
     }
 
+    //화면 하단에 표시되는 수정됨 (이름)
     private ParticipantNameDTO toParticipantNameDTO(MeetingParticipant participant) {
         return new ParticipantNameDTO(participant.getId(), displayName(participant));
     }

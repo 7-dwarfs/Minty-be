@@ -9,6 +9,7 @@ import tools.jackson.databind.JsonNode;
 
 @Getter
 @AllArgsConstructor
+// 프런트 엔드에 전달하는 최종 객체: FE에 API 응답 전달 객체
 public class MeetingMinutesResponseDTO {
 
     private final MeetingDTO meeting;
