@@ -7,10 +7,12 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 import sevendwarfs.minty.minty.meeting.dto.MeetingCreateRequestDTO;
 import sevendwarfs.minty.minty.meeting.dto.MeetingResponseDTO;
+import sevendwarfs.minty.minty.meeting.dto.MeetingUpdateRequestDTO;
 import sevendwarfs.minty.minty.meeting.entity.InviteStatus;
 import sevendwarfs.minty.minty.meeting.entity.Meeting;
 import sevendwarfs.minty.minty.meeting.entity.MeetingParticipant;
 import sevendwarfs.minty.minty.meeting.entity.MeetingRoom;
+import sevendwarfs.minty.minty.meeting.entity.MeetingStatus;
 import sevendwarfs.minty.minty.meeting.entity.ParticipantRole;
 import sevendwarfs.minty.minty.meeting.repository.MeetingParticipantRepository;
 import sevendwarfs.minty.minty.meeting.repository.MeetingRepository;
@@ -73,5 +75,53 @@ public class MeetingService {
         meetingParticipantRepository.save(hostParticipant);
 
         return MeetingResponseDTO.from(meeting);
+    }
+
+    // 회의를 수정한다. 보내지 않은(null) 값은 바꾸지 않는다.
+    // 조회한 엔티티의 값을 바꾸면 트랜잭션이 끝날 때 JPA가 UPDATE를 실행한다(변경 감지).
+    @Transactional
+    public MeetingResponseDTO updateMeeting(Long meetingId, MeetingUpdateRequestDTO request) {
+        Meeting meeting = getMeeting(meetingId);
+        // TODO(#42): 주최자나 참석자만 수정할 수 있게 권한 확인
+        checkChangeable(meeting);
+        // TODO(#33): 바뀐 시간·회의실·인원 검증 추가
+
+        // 회의실 ID가 오면 내부 회의, 외부 장소가 오면 외부 회의로 바꾼다
+        if (request.getMeetingRoomId() != null) {
+            meeting.changeToRoom(getMeetingRoom(request.getMeetingRoomId()));
+        } else if (request.getLocation() != null) {
+            meeting.changeToLocation(request.getLocation(), request.getLocationDetail());
+        }
+
+        meeting.update(
+            request.getTitle(),
+            request.getStartAt(),
+            request.getEndAt(),
+            request.getMaxParticipants(),
+            request.getAgenda(),
+            request.getEventColor()
+        );
+
+        return MeetingResponseDTO.from(meeting);
+    }
+
+    private Meeting getMeeting(Long meetingId) {
+        return meetingRepository.findById(meetingId)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "회의를 찾을 수 없습니다."));
+    }
+
+    private MeetingRoom getMeetingRoom(Long meetingRoomId) {
+        return meetingRoomRepository.findById(meetingRoomId)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "회의실을 찾을 수 없습니다."));
+    }
+
+    // 끝났거나 취소된 회의는 수정할 수 없다
+    private void checkChangeable(Meeting meeting) {
+        if (meeting.getStatus() == MeetingStatus.ENDED) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "이미 끝난 회의입니다.");
+        }
+        if (meeting.getStatus() == MeetingStatus.CANCELED) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "이미 취소된 회의입니다.");
+        }
     }
 }
