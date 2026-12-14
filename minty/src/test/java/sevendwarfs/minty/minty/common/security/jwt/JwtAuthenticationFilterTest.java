@@ -85,8 +85,8 @@ class JwtAuthenticationFilterTest {
     }
 
     @Test
-    @DisplayName("유효하지 않은 액세스 토큰이면 인증정보 없이 다음 필터로 진행한다")
-    void invalidAccessTokenContinuesWithoutAuthentication() throws Exception {
+    @DisplayName("유효하지 않은 액세스 토큰이면 401 응답을 반환한다")
+    void invalidAccessTokenReturnsUnauthorized() throws Exception {
         // given
         MockHttpServletRequest request = requestWithAuthorization("Bearer invalid-token");
         MockHttpServletResponse response = new MockHttpServletResponse();
@@ -100,7 +100,9 @@ class JwtAuthenticationFilterTest {
 
         // then
         assertThat(SecurityContextHolder.getContext().getAuthentication()).isNull();
-        assertThat(filterChain.getRequest()).isSameAs(request);
+        assertThat(response.getStatus()).isEqualTo(401);
+        assertThat(response.getContentAsString()).contains("INVALID_TOKEN");
+        assertThat(filterChain.getRequest()).isNull();
         verify(jwtTokenProvider, never()).getMemberId(org.mockito.ArgumentMatchers.any(Claims.class));
     }
 
@@ -120,6 +122,7 @@ class JwtAuthenticationFilterTest {
 
         // then
         assertThat(response.getStatus()).isEqualTo(401);
+        assertThat(response.getContentAsString()).contains("TOKEN_EXPIRED");
         assertThat(SecurityContextHolder.getContext().getAuthentication()).isNull();
         assertThat(filterChain.getRequest()).isNull();
     }
