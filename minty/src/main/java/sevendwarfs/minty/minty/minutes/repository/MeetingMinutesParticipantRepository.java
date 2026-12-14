@@ -11,6 +11,7 @@ import sevendwarfs.minty.minty.meeting.entity.MeetingParticipant;
  */
 public interface MeetingMinutesParticipantRepository extends JpaRepository<MeetingParticipant, Long> {
 
+    //fech join을 통해 연관된 데이터를 1회만 가져온다.
     @Query("""
             select p from MeetingParticipant p
             join fetch p.member

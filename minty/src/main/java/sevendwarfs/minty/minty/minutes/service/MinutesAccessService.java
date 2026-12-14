@@ -34,6 +34,7 @@ public class MinutesAccessService {
     public AccessibleMeeting findAccessibleMeeting(Long meetingId, Long loginMemberId) {
         Meeting meeting = meetingRepository.findWithRoomById(meetingId)
                 .orElseThrow(() -> new MinutesException(MinutesErrorCode.MEETING_NOT_FOUND));
+        //참여자와 회원을 함께 조회. 다음 코드를 실행할 때 회원 조회를 위한 추가 SQL이 발생하지 않도록
         List<MeetingParticipant> participants = participantRepository.findAllWithMemberByMeetingId(meetingId);
         MeetingParticipant participant = participants.stream()
                 .filter(p -> p.getMember().getId().equals(loginMemberId))
