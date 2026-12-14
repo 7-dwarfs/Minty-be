@@ -1,12 +1,13 @@
 # Minty ERD
 
-> **초안입니다.** 노션 WBS(12월 8일 기준)의 기능 목록과 팀 Figma 최종본(12월 10일)의 화면(로그인, 프로필 입력, 회의 일정 및 목록, 회의 예약, 실시간 회의실, AI 회의록 열람·수정)을 바탕으로 잡았습니다. 아래는 12월 8~11일에 최종 결정해 반영한 사항이고, 남은 결정은 [6절](#6-정해야-할-것)에 있습니다.
+> **초안입니다.** 노션 WBS(12월 8일 기준)의 기능 목록과 팀 Figma 최종본(12월 10일)의 화면(로그인, 프로필 입력, 회의 일정 및 목록, 회의 예약, 실시간 회의실, AI 회의록 열람·수정)을 바탕으로 잡았습니다. 아래는 12월 8~14일에 최종 결정해 반영한 사항이고, 남은 결정은 [6절](#6-정해야-할-것)에 있습니다.
 > 12월 8일 결정: 사람(회원 → 회의 참여자)과 장소(소속 → 사내 회의실)의 두 겹 구조로 나눴습니다([3절](#두-겹-구조--사람과-장소)). 참여자에 역할과 처음 입장 시각을 두고, 탈퇴·초대 취소 규칙, 조회 인덱스와 제약 이름을 정했습니다. 소속은 프로필 필수입니다. 탈퇴·재가입, 같은 회의 참여자 확인(API), 시간대(한국 시간)를 정했습니다.
 > 12월 9일 결정(회의·소속): 회의는 모두 한 장소에 모이는 현장 회의라 회의 방식과 입장 코드가 없습니다. 장소는 사내 회의실이나 외부 장소 중 하나이고, 최대 참여 인원(`max_participants`)을 둡니다. 소속은 회원이 목록에서 고르고(확인 절차 없음), 부서는 소속의 부서 목록(`departments`)에서 고릅니다. 소속 관리자 승인과 외부 장소 지도 정보는 회색 "다음 단계" 테이블입니다([3절](#소속-관리와-지도-정보-다음-단계--회색-테이블)).
 > 12월 9일 결정(회의록): 회의록은 Notion·Google Docs 같은 문서 캔버스입니다. 본문은 문서 JSON(`minutes.content`) 하나이고 결정 사항·실행 과제도 문서 안에 씁니다. 수정 기록(`minutes_revisions`)은 편집을 마칠 때 남기고, 의견(`minutes_comments`)을 둡니다. 요약 상태(`minutes.status`)는 `PENDING`(대기)·`PROCESSING`(요약 중)·`COMPLETED`(요약·저장 완료)·`FAILED`(실패)입니다(F-004-002 담당 요청). F-004-005(회의록 수정) 규칙에 따라 배포(`published_at`·`published_by_id`)와 기록 전 수정(`unrecorded_since`)을 둡니다([3절](#회의록-minutes-minutes_revisions-minutes_comments--ai-회의록-열람수정-화면)).
 > 12월 10일 결정(팀 Figma 최종본과 팀 결정): 회의에 외부 장소 상세 안내(`location_detail`)와 일정 색(`event_color`)을 둡니다([3절](#회의와-장소-meetings-meeting_rooms-organizations--회의-예약회의-일정-및-목록-화면)). 회의록에 AI 한줄 요약(`one_line_summary`)과 실패 시각(`failed_at`)을 둡니다. 알림은 보낸 회원(`actor_id`)을 가지고, 시작 15분 전 알림과 회의록 수정 알림은 보내지 않습니다([3절](#알림-notifications--회의-일정-및-목록-화면의-회의-알림)). 의견에는 해결 표시가 없습니다. 로그인 제공자는 KAKAO·GITHUB이고, 프로필 사진은 파일을 저장하지 않고 OAuth 제공자가 준 사진 주소만 저장합니다([3절](#회원-members--로그인프로필-입력-화면)).
-> 12월 10일 결정(회의 내용·고도화): 회의에서는 물리적인 공간에서 호스트만 발언하고 사람을 나누어 받아쓰지 않으므로, MVP의 회의 내용은 음성을 텍스트로 바꾸는 것(STT)까지이고 발화(`transcript_segments`)에 화자가 없습니다. 화자 구분은 고도화 기능으로 회색 `transcript_segment_speakers`에 둡니다([3절](#녹음과-회의-내용-recordings--transcripts--transcript_segments--실시간-회의실ai-회의록-화면)). 회색은 고도화(다음 단계) 기능을 색으로만 구분하고, 관계(외래 키)는 다른 테이블처럼 그려 둡니다([5절](#5-ddl)).
+> 12월 10일 결정(회의 내용·고도화): 회의에서는 물리적인 공간에서 호스트만 발언하고 사람을 나누어 받아쓰지 않으므로, MVP의 회의 내용은 음성을 텍스트로 바꾸는 것(STT)까지이고 화자 구분이 없습니다. 회색은 고도화(다음 단계) 기능을 색으로만 구분하고, 관계(외래 키)는 다른 테이블처럼 그려 둡니다([5절](#5-ddl)).
 > 12월 11일 결정: 회원 정보에 생일을 두지 않습니다(최종 화면에 입력칸이 없음).
+> 12월 14일 결정: 회의 전문은 회의 내용(`transcripts.content`, MEDIUMTEXT) 한 컬럼에 한 덩어리로 저장합니다. 발화 테이블(`transcript_segments`)과 이를 참조하던 회색 `transcript_segment_speakers`를 지웠습니다([3절](#녹음과-회의-내용-recordings--transcripts--실시간-회의실ai-회의록-화면)).
 > 팀 검토는 이슈 [#16](https://github.com/7-dwarfs/Minty-be/issues/16)에서 하고, 확정한 뒤 이 문서와 ERDCloud를 함께 고칩니다.
 > ERDCloud: <https://www.erdcloud.com/d/7cuTng5TR7pFh6Zmp> (팀원만 열 수 있습니다). ERDCloud의 메모는 배치 설명을 빼고 모두 이 문서에도 있습니다(테이블 위치는 ERDCloud에서 봅니다). "히스토리" 메모는 이 머리말, "[색상과 배치 안내]"는 [1절](#1-테이블-목록), "[공통 규칙]"은 [4절](#4-공통-규칙), 나머지 메모는 [3절 설계 이유](#3-설계-이유)의 같은 이름 항목입니다.
 
@@ -21,8 +22,8 @@ ERDCloud에서는 테이블 색을 WBS 도메인(이슈 라벨과 같음)으로 
 | 파랑 | 인증/인가 | `members`, `refresh_tokens` |
 | 초록 | 회의 생성 | `organizations`, `departments`, `meeting_rooms`, `meetings`, `meeting_participants`, `notifications` |
 | 주황 | 회의 기록 | `recordings`, `chat_messages` |
-| 보라 | 회의 종료 | `transcripts`, `transcript_segments`, `minutes`, `minutes_revisions`, `minutes_comments` |
-| 회색 | 다음 단계 (지금 만들지 않음) | `organization_join_requests`, `organization_admins`, `meeting_locations`, `transcript_segment_speakers` |
+| 보라 | 회의 종료 | `transcripts`, `minutes`, `minutes_revisions`, `minutes_comments` |
+| 회색 | 다음 단계 (지금 만들지 않음) | `organization_join_requests`, `organization_admins`, `meeting_locations` |
 
 | 테이블 | 내용 | 관련 기능 | 근거 화면 |
 |---|---|---|---|
@@ -35,8 +36,7 @@ ERDCloud에서는 테이블 색을 WBS 도메인(이슈 라벨과 같음)으로 
 | `meeting_participants` | 회의 참여자(사람의 두 번째 겹). 역할(호스트·참석자), 초대 응답(대기·수락·거절·취소), 회의 화면을 연 시각 | F-002-001 예약 기능, F-002-002 일정 연동 기능, F-003-004 실시간 채팅, F-004-003 회의 기록 열람, F-004-005 회의록 수정 | 회의 예약, 실시간 회의실, 회의 일정 및 목록 |
 | `notifications` | 알림, 받는 회원과 보낸 회원(`actor_id → members`), 읽음 여부 | F-002-003 알림 기능 | 회의 일정 및 목록 |
 | `recordings` | 회의 녹음 파일 | F-003-002 회의 음성 녹음 | 실시간 회의실 |
-| `transcripts` | 녹음을 텍스트로 바꾼 결과 (STT)와 변환 상태 | F-004-001 회의 내용 제공 | AI 회의록 (전체 내용) |
-| `transcript_segments` | 발화 단위 텍스트와 경과 시간(화자 구분 없음) | F-004-001 회의 내용 제공 | AI 회의록 (회의 대화 전문) |
+| `transcripts` | 녹음을 텍스트로 바꾼 결과 (STT, 회의 전문 한 덩어리)와 변환 상태 | F-004-001 회의 내용 제공 | AI 회의록 (회의 대화 전문) |
 | `minutes` | 회의록. 문서(TipTap JSON), AI 한줄 요약, AI 요약 상태와 실패 시각, 수정 정보, 기록 전 수정, 배포 | F-004-002 회의록 제공, F-004-003 회의 기록 열람, F-004-005 회의록 수정 | AI 회의록, 회의 일정 및 목록 |
 | `minutes_revisions` | 회의록 수정 기록. 편집을 마칠 때마다 문서 전체, 고친 참여자, 종류(AI 생성·수정·되돌리기·의견) | F-004-002 회의록 제공, F-004-005 회의록 수정 | AI 회의록 (수정 기록) |
 | `minutes_comments` | 회의록 의견과 답글. 문서 안 의견 표시와 이어짐, 삭제 | F-004-005 회의록 수정 | AI 회의록 (의견) |
@@ -44,14 +44,13 @@ ERDCloud에서는 테이블 색을 WBS 도메인(이슈 라벨과 같음)으로 
 
 테이블이 없는 기능: F-003-001 표출 기능(호스트가 공유한 화면을 같은 방의 참여자가 각자 기기로 봄), F-003-003 영상 송출(WebRTC 방·세션은 서버 메모리에서 관리한다고 가정, 방 이름은 서버가 회의 ID로 정함), F-004-004 외부 파일 추출(저장된 회의록으로 PDF 생성).
 
-회색 "다음 단계" 테이블은 첫 단계에 만들지 않습니다. 고도화 때 쓸 구조와 관계(외래 키)를 그려 두었고, 색으로만 구분합니다([3절](#소속-관리와-지도-정보-다음-단계--회색-테이블), 화자 구분은 [3절 녹음과 회의 내용](#녹음과-회의-내용-recordings--transcripts--transcript_segments--실시간-회의실ai-회의록-화면)).
+회색 "다음 단계" 테이블은 첫 단계에 만들지 않습니다. 고도화 때 쓸 구조와 관계(외래 키)를 그려 두었고, 색으로만 구분합니다([3절](#소속-관리와-지도-정보-다음-단계--회색-테이블)).
 
 | 테이블 | 내용 | 쓰는 때 |
 |---|---|---|
 | `organization_join_requests` | 소속 가입 요청. 대기·승인·거절·취소, 처리한 관리자 | 소속 관리자가 가입을 승인할 때 |
 | `organization_admins` | 소속 관리자 | 소속 관리자 화면을 만들 때 |
 | `meeting_locations` | 외부 장소의 지도 정보. 주소, 좌표, 지도 서비스의 장소 ID | 외부 장소에 지도를 보여 줄 때 |
-| `transcript_segment_speakers` | 발화의 화자. 화자 분리 결과, 확인된 참여자 | 화자 구분을 고도화할 때 |
 
 ---
 
@@ -75,7 +74,6 @@ erDiagram
     meetings |o--o{ notifications : "관련 회의"
     meetings ||--o{ recordings : "녹음"
     recordings ||--o| transcripts : "변환"
-    transcripts ||--o{ transcript_segments : "발화"
     meetings ||--o| minutes : "회의록"
     meeting_participants |o--o{ minutes : "마지막 수정"
     meeting_participants |o--o{ minutes : "배포"
@@ -167,13 +165,7 @@ erDiagram
         bigint id PK
         bigint recording_id FK "녹음당 하나"
         varchar status "PROCESSING, DONE, FAILED"
-    }
-    transcript_segments {
-        bigint id PK
-        bigint transcript_id FK
-        int start_ms
-        int end_ms
-        text content
+        mediumtext content "회의 전문 (변환 전·실패면 NULL)"
     }
     minutes {
         bigint id PK
@@ -237,15 +229,15 @@ ERDCloud 공통 안내의 "[읽는 법]", "[현실 → ERD]" 메모와 같은 �
 1. **명사를 모아 테이블로.** 화면과 WBS에 나오는 "것"을 모아 네 종류로 나눴습니다.
    - 오래 남는 것: 사람(`members`), 회사·기관(`organizations`), 부서(`departments`), 회의실(`meeting_rooms`)
    - 일어난 일: 회의 예약(`meetings`), 초대(`meeting_participants`), 녹음(`recordings`), 채팅(`chat_messages`), 알림(`notifications`)
-   - 회의가 남긴 결과물: 받아쓴 글(`transcripts` → `transcript_segments`), 회의록(`minutes` → 수정 기록·의견)
+   - 회의가 남긴 결과물: 받아쓴 글(`transcripts`), 회의록(`minutes` → 수정 기록·의견)
    - 현실에는 없지만 서비스에 필요한 것: 로그인 토큰(`refresh_tokens`)
 2. **문장을 관계로.** "소속에는 회의실이 여럿 있다"는 1:N입니다. "회원은 여러 회의에, 회의에는 여러 회원이"는 N:M이라 가운데 테이블 `meeting_participants`로 풉니다. 이 테이블의 한 줄은 "그 회의 속의 그 사람"(출석부 한 줄)이라, 같은 사람도 회의마다 역할·초대 응답·화면을 연 시각이 다릅니다.
-3. **하나면 컬럼, 여럿이면 테이블.** 회의록 문서는 회의마다 하나라 컬럼(`content`)이고, 수정 기록·의견은 개수가 정해지지 않아 따로 테이블을 둡니다. 발화도 같은 이유로 한 줄씩 저장합니다.
+3. **하나면 컬럼, 여럿이면 테이블.** 회의록 문서는 회의마다 하나라 컬럼(`content`)이고, 수정 기록·의견은 개수가 정해지지 않아 따로 테이블을 둡니다. 회의 전문도 회의 내용마다 하나라 컬럼(`transcripts.content`)입니다.
 4. **지우지 않고 상태로.** 일어난 일은 없던 일이 되지 않습니다. 탈퇴·초대 취소·회의 취소는 행을 지우지 않고 `status`·`invite_status`·`withdrawn_at`으로 남겨, 지난 회의 기록이 깨지지 않게 했습니다.
 5. **실물이 없으면 대신할 값으로.** 외부 장소는 우리가 관리하는 방이 아니라 장소 이름(`location`) 글자로 둡니다(지도 정보는 다음 단계). 녹음 파일은 파일 저장소에 두고 위치(`file_path`)만 저장합니다. 시각은 한국 시간입니다.
 6. **저장하지 않는 것.** 지금 접속 중인 사람, 화면 공유·음성 스트림 같은 실시간 상태는 서버 메모리에서 다루고 DB에 두지 않습니다.
 
-회의 하나의 일생: 예약(`meetings` + 호스트 참여자 행) → 초대(참여자 `PENDING`, 최대 참여 인원 확인, 알림) → 수락(`ACCEPTED`) → 시작(`IN_PROGRESS`, `joined_at`, 화면 공유·채팅·녹음) → 종료(`ENDED`) → STT(`transcripts`·발화) → AI 회의록(`minutes`, 첫 수정 기록) → 열람·수정·의견(`version`, 수정 기록) → 배포(호스트, `published_at`) → PDF 저장
+회의 하나의 일생: 예약(`meetings` + 호스트 참여자 행) → 초대(참여자 `PENDING`, 최대 참여 인원 확인, 알림) → 수락(`ACCEPTED`) → 시작(`IN_PROGRESS`, `joined_at`, 화면 공유·채팅·녹음) → 종료(`ENDED`) → STT(`transcripts`, 회의 전문) → AI 회의록(`minutes`, 첫 수정 기록) → 열람·수정·의견(`version`, 수정 기록) → 배포(호스트, `published_at`) → PDF 저장
 
 ### 두 겹 구조 — 사람과 장소
 
@@ -327,7 +319,7 @@ ERDCloud의 "[회원 · 참여자 · 회의] 어떻게 풀었나" 메모와 같�
 - 이름·전화번호·이메일·소속은 프로필 필수지만 컬럼은 NULL을 허용합니다. 소셜 로그인 직후에는 비어 있고 "프로필 저장" 때 채워지기 때문입니다. 생일은 최종 화면에 입력칸이 없어 받지 않습니다(12월 11일). 필수 검사는 API에서 합니다. 필수 항목을 모두 채우면 `profile_completed`가 true가 되고, false이면 프로필 입력 창을 띄웁니다.
 - 화면에는 "소속 정보(선택)"로 되어 있지만 소속은 필수입니다(12월 8일 결정). 첫 단계에서는 회원이 목록에서 고른 소속을 확인 없이 `organization_id`에 연결하고, 한 번 고른 뒤에는 운영자만 바꿉니다(12월 9일 결정). 부서는 소속의 부서 목록에서 고르고(`department_id`, 선택, [부서](#부서-departments--프로필-입력-화면)), 직책(`job_title`)은 입력한 글자 그대로 둡니다(선택).
 - 프로필 사진은 소셜 로그인으로 받은 사진을 씁니다(12월 10일 결정). 사진 파일은 서버에 올리거나 저장하지 않고, OAuth 제공자가 준 사진 주소(`profile_image_url`)만 저장해 로그인할 때마다 제공자가 준 최신 주소로 갱신합니다. 제공자에 사진이 없으면 NULL이고, 화면은 사진 대신 이름을 보여 줍니다. 회원이 사진을 바꾸거나 사진 표시 여부를 고르는 설정은 두지 않습니다(12월 10일 결정).
-- 탈퇴해도 행을 지우지 않고 `status`·`withdrawn_at`을 바꿉니다. 지난 회의의 호스트와 참여자 기록(발화, 채팅, 회의록 수정 기록·의견)이 깨지지 않게 하려는 것입니다. 대신 탈퇴할 때 한 트랜잭션에서 아래를 처리합니다(12월 8일 결정).
+- 탈퇴해도 행을 지우지 않고 `status`·`withdrawn_at`을 바꿉니다. 지난 회의의 호스트와 참여자 기록(채팅, 회의록 수정 기록·의견)이 깨지지 않게 하려는 것입니다. 대신 탈퇴할 때 한 트랜잭션에서 아래를 처리합니다(12월 8일 결정).
   - 개인정보(이름, 이메일, 전화번호, 닉네임, 직책, 프로필 사진 주소)와 소속·부서(`organization_id`, `department_id`)를 NULL로 비우고, 화면에는 "탈퇴한 회원"으로 표시합니다.
   - `provider_id`를 `withdrawn-<회원 ID>`로 바꿉니다. 같은 소셜 계정으로 다시 가입하면 이전 회원을 되살리지 않고 새 회원으로 만듭니다. 지운 개인정보는 되살릴 수 없고, (`provider`, `provider_id`) UNIQUE에 걸리지 않게 하려는 것입니다.
   - 호스트로 잡아 둔 예정된 회의(`SCHEDULED`)는 취소(`CANCELED`)하고 참여자에게 취소 알림을 보냅니다. 호스트는 다른 회원으로 바꾸지 않습니다. 참여자로 초대받은 예정된 회의의 초대는 `CANCELED`로 바꿉니다.
@@ -364,9 +356,9 @@ ERDCloud의 "[회원 · 참여자 · 회의] 어떻게 풀었나" 메모와 같�
 ### 회의 참여자 (`meeting_participants`) — 회의 예약 화면의 "참석자 초대", 실시간 회의실의 "참여자"
 
 - 회원과 회의는 다대다(N:M)라 이 테이블로 풉니다. 초대할 때 행을 만들고, (`meeting_id`, `member_id`)를 UNIQUE로 묶어 같은 사람을 두 번 초대하지 않게 합니다.
-- `role`은 호스트(HOST)와 참석자(ATTENDEE)입니다. 호스트도 채팅·발화·회의록 수정을 하므로 참여자 행이 있어야 합니다. 회의 예약과 호스트의 참여자 행(`role` = HOST, `invite_status` = ACCEPTED)은 한 트랜잭션에서 만듭니다. `meetings.host_id`는 예약한 회원입니다.
+- `role`은 호스트(HOST)와 참석자(ATTENDEE)입니다. 호스트도 채팅·회의록 수정을 하므로 참여자 행이 있어야 합니다. 회의 예약과 호스트의 참여자 행(`role` = HOST, `invite_status` = ACCEPTED)은 한 트랜잭션에서 만듭니다. `meetings.host_id`는 예약한 회원입니다.
 - `invite_status`는 WBS의 초대 응답(대기·수락·거절)에 초대 취소(CANCELED)를 더한 것입니다. 캘린더에 어떤 회의를 보여 줄지도 이 값으로 정합니다.
-- 기록(채팅, 발화, 회의록 수정 기록·의견)이 참여자 행을 참조하므로 참여자 행은 지우지 않습니다. 초대를 취소하면 `invite_status`를 CANCELED로 바꾸고, 다시 초대하면 같은 행을 PENDING으로 되돌립니다.
+- 기록(채팅, 회의록 수정 기록·의견)이 참여자 행을 참조하므로 참여자 행은 지우지 않습니다. 초대를 취소하면 `invite_status`를 CANCELED로 바꾸고, 다시 초대하면 같은 행을 PENDING으로 되돌립니다.
 - `joined_at`은 자기 기기로 회의 화면을 처음 연 시각입니다. 현장 회의라 방에 와도 화면을 열지 않으면 비어 있어, 실제 참석 인원보다 적을 수 있습니다.
 - 회의 화면·채팅·화면 공유·회의록 열람과 수정 권한은 `role`과 `invite_status`로 정합니다. 어느 상태까지 허용할지는 [6절](#6-정해야-할-것)에서 정합니다. 회의록 배포는 호스트만 합니다.
 - 회의 중 "시청 중" 같은 접속 상태는 실시간 정보라 DB에 저장하지 않습니다.
@@ -379,14 +371,14 @@ ERDCloud의 "[회원 · 참여자 · 회의] 어떻게 풀었나" 메모와 같�
 - `actor_id`는 알림을 일으킨 회원(`members`)입니다. 자동 요약 같은 시스템 알림은 NULL입니다. 이름은 `message`에 넣지 않고 화면에서 회원 이름과 알림 문구를 합칩니다. 탈퇴한 회원은 "탈퇴한 회원"으로 표시합니다.
 - `meeting_id`는 NULL을 허용합니다. 회의와 관계없는 알림이 생겨도 같은 테이블을 쓰기 위해서입니다.
 
-### 녹음과 회의 내용 (`recordings` → `transcripts` → `transcript_segments`) — 실시간 회의실·AI 회의록 화면
+### 녹음과 회의 내용 (`recordings` → `transcripts`) — 실시간 회의실·AI 회의록 화면
 
 - 실시간 회의실에서 호스트는 화면을 공유하고 말합니다. 녹음은 회의 화면에서 하고, 녹음 파일은 파일 저장소에 두고 DB에는 위치(`file_path`)만 저장합니다.
 - 녹음을 텍스트로 바꾸는(STT) 작업은 오래 걸리고 실패할 수 있어 `transcripts.status`로 진행 상태를 따로 둡니다.
 - 회의 내용은 녹음 하나에 하나입니다(`transcripts.recording_id` UNIQUE). STT를 다시 하면 같은 행을 덮어씁니다. 회의는 녹음(`recordings.meeting_id`)을 거쳐 찾습니다. 회의 ID를 회의 내용에도 두면 녹음의 회의와 어긋날 수 있어 두지 않았습니다.
-- AI 회의록 화면의 "회의 대화 전문"은 발화마다 경과 시간(예: 00:02:14)을 보여 주고 키워드로 검색합니다. 그래서 회의 내용을 한 덩어리가 아니라 발화 단위(`transcript_segments`)로 저장합니다.
+- AI 회의록 화면의 "회의 대화 전문"은 회의 내용마다 한 덩어리로 `transcripts.content`에 저장합니다(12월 14일 결정). 상태와 전문을 한 행에 두고, 변환이 끝나기 전이나 실패하면 `content`는 NULL입니다. TEXT(65,535바이트, 한글 약 2만 1천 자)는 1시간이 넘는 회의를 담지 못할 수 있어 회의록 문서와 같은 MEDIUMTEXT(최대 16MB)를 씁니다. 발화별 경과 시간은 보여 주지 않습니다.
 - 회의에서는 물리적인 공간에서 호스트만 발언합니다. 다른 사람이 나와 발표를 이어가도 사람을 나누어 받아쓰지 않으므로, MVP에서는 누가 말했는지(화자 구분)를 저장하지 않습니다(12월 10일 결정).
-- 화자 구분은 고도화 기능입니다. 회색 `transcript_segment_speakers`가 발화 하나(`transcript_segment_id`, UNIQUE)의 화자 분리 결과(`speaker_label`, 예: SPEAKER_1)와 화자로 확인된 참여자(`speaker_id`)를 가집니다. 고도화할 때 이 테이블만 더하면 되고, 발화 테이블은 바꾸지 않습니다.
+- 화자 구분은 고도화 기능입니다. 전문을 한 덩어리로 저장하므로, 고도화할 때 발화 단위 저장과 화자 구조를 함께 다시 설계합니다(12월 14일, 발화 화자 테이블 삭제).
 
 ### 회의록 (`minutes`, `minutes_revisions`, `minutes_comments`) — AI 회의록 열람·수정 화면
 
@@ -430,13 +422,13 @@ ERDCloud의 "[organization_join_requests · organization_admins]", "[meeting_loc
 
 - 테이블 이름은 snake_case 복수형, 컬럼 이름은 snake_case입니다.
 - id는 `BIGINT AUTO_INCREMENT`, 시각은 `DATETIME(6)`입니다. 모든 테이블에 `created_at`, `updated_at`이 있습니다.
-- 시각은 한국 시간(Asia/Seoul)으로 저장합니다(12월 8일 결정). `DATETIME(6)`은 시간대를 저장하지 않으므로 서버(JVM), DB 연결, JSON 변환의 시간대를 모두 Asia/Seoul로 맞추고, Java에서는 `LocalDateTime`을 씁니다. `application.example.yaml`의 DB 주소에는 이미 `serverTimezone=Asia/Seoul`이 있습니다.
+- 시각은 한국 시간 (Asia/Seoul)으로 저장합니다 (12월 8일 결정). `DATETIME(6)`은 시간대를 저장하지 않으므로 서버 (JVM), DB 연결, JSON 변환의 시간대를 모두 Asia/Seoul로 맞추고, Java에서는 `LocalDateTime`을 씁니다. `application.yaml`의 DB 주소에는 이미 `serverTimezone=Asia/Seoul`이 있습니다.
 - 상태·유형(enum)은 순서 번호가 아니라 이름 문자열(`VARCHAR`)로 저장합니다. 순서 번호로 저장하면 enum 순서를 바꿀 때 기존 데이터의 의미가 틀어집니다. 허용하는 값은 컬럼 설명에 적었습니다.
 - 외래 키는 `ON DELETE` 옵션을 두지 않아, 참조하는 행이 있으면 상위 행을 지울 수 없습니다. 그래서 회원은 탈퇴 상태로, 참여자는 초대 취소(`CANCELED`)로 바꾸고 행은 지우지 않습니다.
 - 외래 키 이름은 `fk_<테이블>_<컬럼>`, UNIQUE는 `uk_`, 조회 인덱스는 `idx_`로 시작합니다.
 - ERDCloud에는 UNIQUE와 인덱스가 보이지 않아 컬럼 주석에 적습니다. 컬럼 하나의 UNIQUE는 주석 끝에 `, UNIQUE`, 여러 컬럼의 UNIQUE는 `(…와 함께 UNIQUE)`로 적습니다. 관계선은 회의록(회의당 하나), 회의 내용(녹음당 하나), 지도 정보(회의당 하나, 회색)만 1:0..1이고 나머지는 1:N입니다.
 - 회의 안의 활동을 기록하는 컬럼(`sender_id`, `last_editor_id`, `published_by_id`, `editor_id`, `author_id`)은 회원이 아니라 참여자를 가리킵니다. 주석에 "참여자 ID"라고 적어 구분합니다.
-- 조회 인덱스(`idx_…`)는 화면의 조회(회의실 중복 예약, 내 일정, 알림 목록, 채팅·발화 순서, 회의록 의견 목록, 부서 순서)를 보고 넣은 초안입니다. 구현할 때 실제 쿼리를 `EXPLAIN`으로 확인합니다. 외래 키 컬럼에는 MySQL(InnoDB)이 인덱스를 자동으로 만듭니다.
+- 조회 인덱스(`idx_…`)는 화면의 조회(회의실 중복 예약, 내 일정, 알림 목록, 채팅 순서, 회의록 의견 목록, 부서 순서)를 보고 넣은 초안입니다. 구현할 때 실제 쿼리를 `EXPLAIN`으로 확인합니다. 외래 키 컬럼에는 MySQL(InnoDB)이 인덱스를 자동으로 만듭니다.
 - 문자 집합은 MySQL 8 기본값(`utf8mb4`, `utf8mb4_0900_ai_ci`)이라 문자열 비교와 UNIQUE가 대소문자를 구분하지 않습니다. 그래서 소속·부서·회의실 이름과 외부 장소는 앞뒤 공백을 지우고 저장하고, 빈 글자는 받지 않습니다.
 - 값 규칙 일부는 DB의 CHECK로 둡니다: 회의 장소는 둘 중 하나(`ck_meetings_place`), 최대 참여 인원 1 이상, 종료가 시작보다 뒤, 회의록 상태·기록 전 수정·배포 규칙. ERDCloud에는 CHECK가 보이지 않아 [5절 DDL](#5-ddl)과 JPA 엔티티에 있습니다. 엔티티에는 같은 이름의 `@CheckConstraint`를 둬 테스트 DB(`ddl-auto`)에도 생기게 합니다.
 - ERDCloud에서는 타입마다 도메인(`bigint`, `var50`, `datetime6`, `date` 등)을 만들어 컬럼에 연결했습니다. 관계로 나중에 추가한 외래 키 컬럼은 ERDCloud 표의 아래쪽에 보여, 컬럼 순서가 아래 DDL과 조금 다릅니다.
@@ -445,7 +437,7 @@ ERDCloud의 "[organization_join_requests · organization_admins]", "[meeting_loc
 
 ## 5. DDL
 
-MySQL 8.0.16 이상 기준입니다(CHECK가 실제로 적용되는 버전). 12월 10일 결정까지 반영한 아래 본 DDL을 로컬 MySQL 8.0의 빈 데이터베이스에서 실행해 테이블 15개, 외래 키 25개, CHECK 11개, UNIQUE 10개가 만들어지고 CHECK가 잘못된 값을 막는 것을 확인했습니다. 회색 "다음 단계" 테이블 4개는 아래 두 번째 블록에 따로 있고, 두 블록을 함께 실행하면 테이블 19개와 외래 키 33개입니다. ERDCloud의 테이블·컬럼(타입, NULL 허용, 기본값, 주석)·외래 키와 비교해 차이가 없음을 확인했습니다. 새로 만드는 CREATE 전체본이며 기존 DB에 적용하는 이관 스크립트는 아닙니다.
+MySQL 8.0.16 이상 기준입니다(CHECK가 실제로 적용되는 버전). 12월 14일 결정까지 반영한 아래 본 DDL을 로컬 MySQL 8.0의 빈 데이터베이스에서 실행해 테이블 14개, 외래 키 24개, CHECK 11개, UNIQUE 10개가 만들어지고 CHECK가 잘못된 값을 막는 것을 확인했습니다. 회색 "다음 단계" 테이블 3개는 아래 두 번째 블록에 따로 있고, 두 블록을 함께 실행하면 테이블 17개와 외래 키 30개입니다. ERDCloud의 테이블·컬럼(타입, NULL 허용, 기본값, 주석)·외래 키와 비교해 차이가 없음을 확인했습니다. 새로 만드는 CREATE 전체본이며 기존 DB에 적용하는 이관 스크립트는 아닙니다.
 
 ```sql
 CREATE TABLE organizations (
@@ -591,25 +583,13 @@ CREATE TABLE transcripts (
     id           BIGINT      NOT NULL AUTO_INCREMENT COMMENT '회의 내용 ID',
     recording_id BIGINT      NOT NULL COMMENT '녹음 ID, UNIQUE',
     status       VARCHAR(20) NOT NULL COMMENT '변환 상태: PROCESSING, DONE, FAILED',
+    content      MEDIUMTEXT  NULL     COMMENT '회의 전문 (변환이 끝나기 전·실패하면 NULL)',
     created_at   DATETIME(6) NOT NULL COMMENT '생성 시각',
     updated_at   DATETIME(6) NOT NULL COMMENT '수정 시각',
     PRIMARY KEY (id),
     UNIQUE KEY uk_transcripts_recording (recording_id),
     CONSTRAINT fk_transcripts_recording_id FOREIGN KEY (recording_id) REFERENCES recordings (id)
 ) COMMENT = '회의 내용 (STT 결과)';
-
-CREATE TABLE transcript_segments (
-    id            BIGINT      NOT NULL AUTO_INCREMENT COMMENT '발화 ID',
-    transcript_id BIGINT      NOT NULL COMMENT '회의 내용 ID',
-    start_ms      INT         NOT NULL COMMENT '시작 위치 (ms)',
-    end_ms        INT         NOT NULL COMMENT '끝 위치 (ms)',
-    content       TEXT        NOT NULL COMMENT '발화 텍스트',
-    created_at    DATETIME(6) NOT NULL COMMENT '생성 시각',
-    updated_at    DATETIME(6) NOT NULL COMMENT '수정 시각',
-    PRIMARY KEY (id),
-    KEY idx_transcript_segments_start (transcript_id, start_ms),
-    CONSTRAINT fk_transcript_segments_transcript_id FOREIGN KEY (transcript_id) REFERENCES transcripts (id)
-) COMMENT = '발화 (STT 구간별 텍스트)';
 
 CREATE TABLE minutes (
     id               BIGINT       NOT NULL AUTO_INCREMENT COMMENT '회의록 ID',
@@ -693,7 +673,7 @@ CREATE TABLE chat_messages (
 첫 단계에서는 만들지 않습니다. 회색은 고도화 기능을 색으로만 구분하고, 관계(외래 키)는 다른 테이블처럼 적어 두었습니다(12월 10일 결정). 위 테이블이 이 테이블을 참조하지 않으므로 나중에 이 블록만 실행해 더할 수 있습니다.
 
 ```sql
--- 다음 단계 (ERDCloud 회색): 지금 만들지 않는 테이블. 소속 관리자 기능, 외부 장소 지도 정보, 화자 구분(고도화).
+-- 다음 단계 (ERDCloud 회색): 지금 만들지 않는 테이블. 소속 관리자 기능, 외부 장소 지도 정보.
 CREATE TABLE organization_admins (
     id              BIGINT      NOT NULL AUTO_INCREMENT COMMENT '소속 관리자 ID',
     organization_id BIGINT      NOT NULL COMMENT '소속 ID',
@@ -741,19 +721,6 @@ CREATE TABLE meeting_locations (
     CONSTRAINT ck_meeting_locations_place CHECK (map_place_id IS NULL OR map_provider IS NOT NULL),
     CONSTRAINT fk_meeting_locations_meeting_id FOREIGN KEY (meeting_id) REFERENCES meetings (id)
 ) COMMENT = '외부 장소 지도 정보 (다음 단계)';
-
-CREATE TABLE transcript_segment_speakers (
-    id                    BIGINT      NOT NULL AUTO_INCREMENT COMMENT '발화 화자 ID',
-    transcript_segment_id BIGINT      NOT NULL COMMENT '발화 ID (UNIQUE: 발화당 화자 하나)',
-    speaker_label         VARCHAR(50) NOT NULL COMMENT '화자 분리 결과 (예: SPEAKER_1)',
-    speaker_id            BIGINT      NULL     COMMENT '화자로 확인된 참여자 ID',
-    created_at            DATETIME(6) NOT NULL COMMENT '생성 시각',
-    updated_at            DATETIME(6) NOT NULL COMMENT '수정 시각',
-    PRIMARY KEY (id),
-    UNIQUE KEY uk_transcript_segment_speakers_segment (transcript_segment_id),
-    CONSTRAINT fk_transcript_segment_speakers_transcript_segment_id FOREIGN KEY (transcript_segment_id) REFERENCES transcript_segments (id),
-    CONSTRAINT fk_transcript_segment_speakers_speaker_id FOREIGN KEY (speaker_id) REFERENCES meeting_participants (id)
-) COMMENT = '발화 화자 (고도화, 다음 단계)';
 ```
 
 ---
@@ -785,7 +752,7 @@ CREATE TABLE transcript_segment_speakers (
 
 ### 기록과 회의록
 
-- **녹음 단위:** 회의당 녹음 파일 하나인지, 녹음을 멈췄다 다시 시작하면 여러 개인지 정해야 합니다. 여러 개면 발화의 경과 시간을 어느 녹음 기준으로 보여 줄지도 정해야 합니다.
+- **녹음 단위:** 회의당 녹음 파일 하나인지, 녹음을 멈췄다 다시 시작하면 여러 개인지 정해야 합니다. 여러 개면 회의 전문을 녹음마다 나눠 보여 줄지 이어 붙일지도 정해야 합니다.
 - **STT 다시 하기:** 지금은 녹음 하나에 회의 내용 하나이고 다시 변환하면 덮어씁니다. 이전 결과를 남겨야 하면 `transcripts.recording_id`의 UNIQUE를 풉니다.
 - **실행 과제 담당자:** 회의록이 문서가 되어 담당자·기한은 문서 안의 글로만 남습니다(12월 9일). 담당자별 과제 목록이나 기한 알림이 필요하면 별도 테이블을 다시 두거나 AI 결과를 따로 저장해야 합니다.
 - **목록 화면의 건수:** "핵심 결정 N건 · 실행 과제 N건"을 문서에서 어떻게 셀지 정해야 합니다. 제안: 문서 구조로 항목을 구분할 수 있을 때만 계산하고, 자유 편집으로 구분이 어려우면 건수 표시를 뺍니다.
