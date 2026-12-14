@@ -1,24 +1,138 @@
 package sevendwarfs.minty.minty.minutes.service;
 
+import jakarta.persistence.EntityManager;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.ai.chat.client.ChatClient;
+import org.springframework.ai.openai.OpenAiChatModel;
+import org.springframework.ai.openai.OpenAiChatOptions;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.io.Resource;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import sevendwarfs.minty.minty.meeting.entity.Meeting;
+import sevendwarfs.minty.minty.minutes.dto.MinutesResponse;
 import sevendwarfs.minty.minty.minutes.entity.Minutes;
+import sevendwarfs.minty.minty.minutes.entity.MinutesStatus;
 import sevendwarfs.minty.minty.minutes.repository.MinutesRepository;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * 전사 결과를 토대로 회의록을 생성하고 수정, 재시도 및 PDF 내보내기를 처리합니다.
  */
+@Slf4j
 @Service
 @RequiredArgsConstructor
-@Transactional(readOnly = true)
 public class MinutesService {
 
-    private final MinutesRepository minutesRepository;
+    private static final OpenAiChatModel.ResponseFormat JSON_ONLY =
+            OpenAiChatModel.ResponseFormat.builder()
+                    .type(OpenAiChatModel.ResponseFormat.Type.JSON_OBJECT)
+                    .build();
 
-    public String findContent(long minutesId) {
+    private final MinutesRepository minutesRepository;
+    private final ChatClient chatClient;
+    private final JsonMapper jsonMapper;
+    private final EntityManager entityManager;
+
+    @Value("classpath:prompts/minutes-system.txt")
+    private Resource systemPrompt;
+
+    @Value("classpath:prompts/minutes-one-line.txt")
+    private Resource oneLinePrompt;
+
+    @Transactional(readOnly = true)
+    public MinutesResponse findMinutes(long minutesId) {
         Minutes minutes = getMinutes(minutesId);
-        return minutes.getContent();
+        String rawContent = minutes.getContent();
+        JsonNode content = rawContent == null ? null : jsonMapper.readTree(rawContent);
+        return MinutesResponse.of(content);
+    }
+
+    public MinutesResponse generate(long meetingId) {
+        String transcriptText = findTranscriptText(meetingId);
+        if (transcriptText.isBlank()) {
+            throw new IllegalStateException("요약할 회의 내용이 없습니다. meetingId=" + meetingId);
+        }
+
+        Minutes minutes = minutesRepository.findByMeetingId(meetingId)
+                .orElseGet(() -> Minutes.builder()
+                        .meeting(entityManager.getReference(Meeting.class, meetingId))
+                        .build());
+        if (minutes.getStatus() == MinutesStatus.FAILED) {
+            minutes.retryGeneration();
+        }
+        minutes.startProcessing();
+        minutes = minutesRepository.save(minutes);
+
+        JsonNode result = null;
+        try {
+            JsonNode node = jsonMapper.readTree(
+                    askJson(read(systemPrompt) + "\n양식:\n" + MinutesForm.JSON, transcriptText));
+            if (!headings(node).equals(headings(jsonMapper.readTree(MinutesForm.JSON)))) {
+                throw new IllegalStateException("AI 응답이 양식과 다릅니다.");
+            }
+            String oneLine = ask(read(oneLinePrompt), transcriptText);
+            minutes.completeGeneration(jsonMapper.writeValueAsString(node),
+                    oneLine.substring(0, Math.min(oneLine.length(), 255)));
+            result = node;
+        } catch (Exception e) {
+            log.warn("회의록 생성 실패. meetingId={}", meetingId, e);
+            minutes.failGeneration(LocalDateTime.now());
+        }
+        minutesRepository.save(minutes);
+        return MinutesResponse.of(result);
+    }
+    // TODO(#72): recording 도메인에 조회 서비스가 생기면 그 서비스로 바꿉니다.
+    private String findTranscriptText(long meetingId) {
+        List<String> contents = entityManager.createQuery("""
+                        select s.content from TranscriptSegment s
+                        where s.transcript.recording.meeting.id = :meetingId
+                          and s.transcript.status = sevendwarfs.minty.minty.recording.entity.TranscriptStatus.DONE
+                        order by s.transcript.recording.id, s.startMs
+                        """, String.class)
+                .setParameter("meetingId", meetingId)
+                .getResultList();
+        return String.join("\n", contents);
+    }
+
+    private String askJson(String system, String user) {
+        OpenAiChatOptions.Builder options = OpenAiChatOptions.builder();
+        options.responseFormat(JSON_ONLY);
+        return chatClient.prompt().options(options).system(system).user(user).call().content()
+                .strip()
+                .replaceAll("^```(json)?\\s*|\\s*```$", "");
+    }
+
+    private String ask(String system, String user) {
+        return chatClient.prompt().system(system).user(user).call().content()
+                .strip()
+                .replaceAll("^```(json)?\\s*|\\s*```$", "");
+    }
+
+    private List<String> headings(JsonNode document) {
+        List<String> titles = new ArrayList<>();
+        for (JsonNode node : document.path("content")) {
+            if ("heading".equals(node.path("type").asString(""))) {
+                titles.add(node.path("content").path(0).path("text").asString(""));
+            }
+        }
+        return titles;
+    }
+
+    private String read(Resource resource) {
+        try {
+            return resource.getContentAsString(StandardCharsets.UTF_8);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
     }
 
     private Minutes getMinutes(long minutesId) {
