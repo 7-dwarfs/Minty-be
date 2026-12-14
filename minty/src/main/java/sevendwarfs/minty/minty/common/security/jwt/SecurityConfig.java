@@ -1,0 +1,78 @@
+package sevendwarfs.minty.minty.common.security.jwt;
+
+import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.core.annotation.Order;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.cors.CorsConfiguration;
+import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
+import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+import sevendwarfs.minty.minty.auth.service.AuthService;
+import java.util.List;
+
+@Configuration
+@RequiredArgsConstructor
+public class SecurityConfig {
+
+    private final AuthService authService;
+    private final JwtTokenProvider jwtTokenProvider;
+
+    @Value("${frontend.origin:}")
+    private String frontendOrigin;
+
+    @Bean
+    @Order(1)
+    public SecurityFilterChain oauthSecurityFilterChain(HttpSecurity http) throws Exception {
+        OAuthPopupPage popupPage = new OAuthPopupPage(frontendOrigin);
+        http
+            .securityMatcher("/login", "/oauth2/authorization/**", "/login/oauth2/code/**")
+            .authorizeHttpRequests(authorize -> authorize.anyRequest().permitAll())
+            .oauth2Login(oauth -> oauth
+                .userInfoEndpoint(userInfo -> userInfo.userService(authService))
+                .successHandler(new JwtOAuthSuccessHandler(jwtTokenProvider, popupPage))
+                .failureHandler(new JwtOAuthFailureHandler(popupPage)));
+
+        return http.build();
+    }
+
+    @Bean
+    @Order(2)
+    public SecurityFilterChain apiSecurityFilterChain(HttpSecurity http) throws Exception {
+        CorsConfiguration cors = new CorsConfiguration();
+        if (frontendOrigin != null && !frontendOrigin.isBlank()) {
+            cors.setAllowedOrigins(List.of(frontendOrigin));
+        }
+        cors.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
+        cors.setAllowedHeaders(List.of(HttpHeaders.AUTHORIZATION, HttpHeaders.CONTENT_TYPE));
+        UrlBasedCorsConfigurationSource corsSource = new UrlBasedCorsConfigurationSource();
+        corsSource.registerCorsConfiguration("/**", cors);
+
+        http
+            .cors(configurer -> configurer.configurationSource(corsSource))
+            .csrf(csrf -> csrf.disable())
+            .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+            .authorizeHttpRequests(authorize -> authorize
+                .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
+                .requestMatchers(HttpMethod.POST, "/auth/token/refresh").permitAll()
+                .requestMatchers("/error", "/swagger-ui/**", "/swagger-ui.html", "/v3/api-docs/**")
+                .permitAll()
+                .requestMatchers("/users/me", "/users/me/profile", "/auth/logout")
+                .authenticated()
+                .anyRequest().authenticated())
+            .exceptionHandling(exceptions -> exceptions
+                .authenticationEntryPoint((request, response, exception) ->
+                    JwtSecurityErrorResponse.write(response, HttpStatus.UNAUTHORIZED, "UNAUTHORIZED"))
+                .accessDeniedHandler((request, response, exception) ->
+                    JwtSecurityErrorResponse.write(response, HttpStatus.FORBIDDEN, "ACCESS_DENIED")))
+            .addFilterBefore(new JwtAuthenticationFilter(jwtTokenProvider), UsernamePasswordAuthenticationFilter.class);
+
+        return http.build();
+    }
+}
