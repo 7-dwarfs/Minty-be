@@ -47,7 +47,8 @@ bin/
 .sts4-cache/
 
 # Recording files (local storage; never commit real meeting audio)
-storage/
+/storage/
+/minty/storage/
 *.webm
 
 # Logs / operating system files
