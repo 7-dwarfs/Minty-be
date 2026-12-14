@@ -81,6 +81,18 @@ public class NotificationService {
             connections.add(emitter);
             return connections;
         });
+
+        // 초기 connect 이벤트 즉시 전송
+        try {
+            emitter.send(SseEmitter.event().name("connect")
+                    .data(ApiResponse.of(HttpStatus.OK, null, ResponseMessage.SUCCESS), MediaType.APPLICATION_JSON));
+        } catch (IOException | IllegalStateException exception) {
+            removeEmitter(memberId, emitter);
+            log.warn("초기 connect 이벤트 전송에 실패하여 emitter 제거: memberId={}",
+                    memberId, exception);
+            emitter.completeWithError(exception);
+        }
+
         return emitter;
     }
 
