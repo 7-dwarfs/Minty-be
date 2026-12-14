@@ -89,29 +89,24 @@
 
 기본 패키지는 `sevendwarfs.minty.minty`입니다(Spring Initializr가 `group`과 프로젝트 이름을 이어 붙여 `minty`가 두 번 들어갔습니다. 바꿀지는 [11절](#11-논의가-필요한-항목)에서 정합니다).
 
-```text
-sevendwarfs.minty.minty
-├─ MintyApplication.java
-├─ common                 여러 도메인이 함께 쓰는 것
-│  ├─ config             공통 설정 (Swagger, AI, JPA Auditing 등)
-│  ├─ security           로그인 사용자 식별 (CurrentUserResolver)
-│  ├─ exception          공통 예외 응답 (GlobalExceptionHandler. ErrorCode, BusinessException은 아직 main에 없음)
-│  ├─ dto                ApiResponse, PageResponseDTO (아직 main에 없음)
-│  └─ entity             BaseTimeEntity, 생성·수정 시각 (아직 main에 없음)
-├─ meeting                도메인 하나 (필요한 레이어만 둡니다)
-│  ├─ controller
-│  ├─ service
-│  ├─ repository
-│  ├─ entity             엔티티와 그 엔티티의 enum
-│  ├─ dto
-│  ├─ integration        외부 서비스 연동 (지도 API, STT, AI 요약 등. 필요할 때만)
-│  └─ exception          MeetingErrorCode (도메인 에러 코드가 생길 때)
-└─ minutes
-   └─ …
-```
+패키지 구조는 README의 "아키텍처"를 따릅니다. 이 문서에는 구조 그림을 따로 두지 않습니다.
 
-- `common`의 `config`, `security`, `exception`과 도메인의 레이어 폴더는 main의 아키텍처 구조(README의 "아키텍처")에 있는 그대로입니다.
-- 이 문서가 정한 공통 클래스(`ApiResponse`, `PageResponseDTO`, `BaseTimeEntity`, `ErrorCode`, `BusinessException`)와 도메인 에러 코드는 아직 main에 없습니다. 처음 만드는 사람이 위 위치(`common.dto`, `common.entity`, `common.exception`, 도메인의 `exception`)에 만듭니다.
+README의 구조에 더해 다음을 지킵니다.
+
+- 도메인 패키지에는 필요한 레이어만 둡니다. 엔티티의 enum은 그 엔티티와 같은 `entity`에 둡니다.
+- 외부 서비스 연동(지도 API, STT, AI 요약 등)은 필요할 때만 도메인의 `integration`에 둡니다.
+- 도메인 에러 코드(예: `MeetingErrorCode`)가 생기면 도메인의 `exception`에 둡니다.
+- 이 문서가 정한 공통 클래스 중 `common.dto`의 `ApiResponse`(응답 메시지 enum `ResponseMessage` 포함)와 `common.exception`의 `GlobalExceptionHandler`는 main에 있습니다.
+- `PageResponseDTO`, `ErrorCode`, `BusinessException`과 도메인 에러 코드는 아직 main에 없습니다. 처음 만드는 사람이 `common.dto`, `common.exception`, 도메인의 `exception`에 만듭니다.
+- 엔티티는 `common`에 두지 않습니다. 모든 엔티티는 자기 도메인 패키지의 `entity`에 둡니다.
+
+### 이슈 하나에서 바꾸는 범위
+
+- 하나의 작업은 하나의 이슈입니다. 이슈 하나의 작업에서는 자기 작업 기능의 패키지 안에서만 코드를 바꿉니다. 예: 회의록 이슈는 `minutes` 패키지만 바꿉니다.
+- 여기서 패키지는 README의 "패키지별 기능"에 나열된 패키지 중 `common`을 뺀 것(`auth`, `member`, `meeting`, `notification`, `broadcast`, `chat`, `recording`, `minutes`, `overview`)입니다.
+- 공통 작업과 `common` 패키지, 기능 패키지 밖의 설정·리소스 파일(`application.yaml`, `src/main/resources/` 아래 파일 등)은 기능 이슈에서 고치지 않습니다. 꼭 필요하면 `[환경]` 공통 이슈를 따로 등록해 그 이슈에서만 고치고, 기능 이슈는 그 병합을 기다립니다.
+- 예외: 기능에 필요한 의존성 추가·수정(`build.gradle`)은 기능 이슈에서 할 수 있습니다. PR 본문의 "범위 밖 변경"에 이유를 적습니다.
+- 자세한 작업 범위 규칙은 [`CONTRIBUTING.md`](CONTRIBUTING.md) 3절 "작업 범위"에 있습니다.
 
 ### 도메인 패키지
 
@@ -176,7 +171,8 @@ main의 아키텍처 구조(README의 "아키텍처")에 있는 도메인 패키
 - ID는 `@Id @GeneratedValue(strategy = GenerationType.IDENTITY) private Long id;`입니다.
 - `@ManyToOne`과 `@OneToOne`에는 항상 `fetch = FetchType.LAZY`를 씁니다. `@OneToMany`(양방향)는 꼭 필요할 때만 만듭니다.
 - enum 컬럼은 `@Enumerated(EnumType.STRING)`입니다. `ORDINAL`은 enum 순서가 바뀌면 저장된 값의 뜻이 바뀝니다.
-- 생성·수정 시각은 `BaseTimeEntity`(`createdAt`, `updatedAt`, JPA Auditing)를 상속해서 얻습니다. `common.config`에 `@EnableJpaAuditing`을 한 번 붙입니다.
+- 생성·수정 시각은 엔티티마다 둡니다. `createdAt`에는 `@CreationTimestamp`와 `@Column(nullable = false, updatable = false)`를, `updatedAt`에는 `@UpdateTimestamp`와 `@Column(nullable = false)`를 붙입니다. 시각은 서버 시간대(Asia/Seoul) 기준입니다.
+- 시각 필드를 모은 공통 부모 클래스는 만들지 않습니다. 엔티티를 `common`에 두지 않기 때문입니다.
 
 ### DTO
 
@@ -392,7 +388,7 @@ public enum MeetingErrorCode implements ErrorCode {
 @Table(name = "meetings")
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
-public class Meeting extends BaseTimeEntity {
+public class Meeting {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -411,6 +407,14 @@ public class Meeting extends BaseTimeEntity {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "host_id", nullable = false)
     private Member host;
+
+    @CreationTimestamp
+    @Column(nullable = false, updatable = false)
+    private LocalDateTime createdAt;
+
+    @UpdateTimestamp
+    @Column(nullable = false)
+    private LocalDateTime updatedAt;
 
     public static Meeting create(Member host, String title, LocalDateTime startAt) {
         Meeting meeting = new Meeting();
