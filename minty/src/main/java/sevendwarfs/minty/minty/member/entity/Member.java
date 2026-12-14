@@ -102,6 +102,23 @@ public class Member {
         this.status = MemberStatus.ACTIVE;
     }
 
+    public void reactivate(String name, String email, String profileImageUrl) {
+        if (this.status != MemberStatus.WITHDRAWN) {
+            throw new IllegalStateException("탈퇴한 회원만 재가입할 수 있습니다.");
+        }
+        this.name = name;
+        this.email = email;
+        this.phone = null;
+        this.nickname = null;
+        this.organization = null;
+        this.department = null;
+        this.jobTitle = null;
+        this.profileImageUrl = profileImageUrl;
+        this.profileCompleted = false;
+        this.status = MemberStatus.ACTIVE;
+        this.withdrawnAt = null;
+    }
+
     public void updateProfile(String name, String email, String phone, Organization organization,
                               Department department, String jobTitle, String nickname) {
         this.name = name;
