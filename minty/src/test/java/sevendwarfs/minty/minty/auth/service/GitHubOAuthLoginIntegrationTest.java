@@ -5,6 +5,7 @@ import static org.springframework.security.test.web.servlet.response.SecurityMoc
 import static org.springframework.security.test.web.servlet.response.SecurityMockMvcResultMatchers.unauthenticated;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.sun.net.httpserver.HttpExchange;
@@ -12,6 +13,7 @@ import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.util.regex.Pattern;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -28,10 +30,14 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
 import org.springframework.web.util.UriComponentsBuilder;
 import org.springframework.web.util.UriUtils;
+import sevendwarfs.minty.minty.common.security.jwt.JwtTokenProvider;
 import sevendwarfs.minty.minty.member.entity.AuthProvider;
 import sevendwarfs.minty.minty.member.repository.MemberRepository;
 
-@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:github_login;MODE=MySQL")
+@SpringBootTest(properties = {
+    "spring.datasource.url=jdbc:h2:mem:github_login;MODE=MySQL",
+    "frontend.origin=http://localhost:5173"
+})
 @ActiveProfiles("test")
 class GitHubOAuthLoginIntegrationTest {
 
@@ -39,6 +45,9 @@ class GitHubOAuthLoginIntegrationTest {
 
     @Autowired
     private MemberRepository members;
+
+    @Autowired
+    private JwtTokenProvider jwtTokenProvider;
 
     private MockMvc mvc;
 
@@ -108,21 +117,65 @@ class GitHubOAuthLoginIntegrationTest {
             .param("code", "unused").param("state", "invalid"));
 
         // then
-        result.andExpect(unauthenticated());
+        result.andExpect(status().isOk()).andExpect(unauthenticated());
+        assertThat(result.andReturn().getResponse().getContentAsString()).contains("MINTY_OAUTH_FAILURE");
         assertThat(members.count()).isEqualTo(before);
+    }
+
+    @Test
+    @DisplayName("프론트엔드의 Bearer 요청에 필요한 CORS 사전 요청을 허용한다")
+    void allowsFrontendBearerPreflight() throws Exception {
+        // when
+        var response = mvc.perform(options("/api/members")
+                .header("Origin", "http://localhost:5173")
+                .header("Access-Control-Request-Method", "GET")
+                .header("Access-Control-Request-Headers", "authorization"))
+            .andExpect(status().isOk()).andReturn().getResponse();
+
+        // then
+        assertThat(response.getHeader("Access-Control-Allow-Origin")).isEqualTo("http://localhost:5173");
+        assertThat(response.getHeader("Access-Control-Allow-Headers")).contains("authorization");
+    }
+
+    @Test
+    @DisplayName("인증 없이 보호된 API를 호출하면 공통 형식의 401을 반환한다")
+    void protectedApiWithoutTokenReturnsUnauthorized() throws Exception {
+        // when
+        var response = mvc.perform(get("/api/members"))
+            .andExpect(status().isUnauthorized()).andReturn().getResponse();
+
+        // then
+        assertThat(response.getContentAsString()).contains("\"status\":401");
+        assertThat(response.getContentAsString()).contains("\"code\":\"UNAUTHORIZED\"");
     }
 
     private void login(String code) throws Exception {
         var session = new MockHttpSession();
         String state = startLogin(session);
-        mvc.perform(get("/login/oauth2/code/github").session(session).param("code", code).param("state", state))
-            .andExpect(status().is3xxRedirection())
+        var result = mvc.perform(get("/login/oauth2/code/github").session(session)
+                .param("code", code).param("state", state))
+            .andExpect(status().isOk())
             .andExpect(authenticated().withAuthentication(authentication -> {
                 assertThat(authentication).isInstanceOf(OAuth2AuthenticationToken.class);
                 assertThat(authentication.getPrincipal()).isInstanceOfSatisfying(AuthService.GitHubOAuth2User.class,
                     user -> assertThat(user.getMemberId()).isEqualTo(
                         members.findByProviderAndProviderId(AuthProvider.GITHUB, "501").orElseThrow().getId()));
-            }));
+            })).andReturn();
+
+        String html = result.getResponse().getContentAsString();
+        assertThat(result.getResponse().getContentType()).startsWith("text/html");
+        assertThat(html).contains("window.opener.postMessage(");
+        assertThat(html).contains("profileCompleted:false");
+        assertThat(html).contains("'http://localhost:5173'");
+        assertThat(result.getResponse().getRedirectedUrl()).isNull();
+        var matcher = Pattern.compile("accessToken:'([^']+)'").matcher(html);
+        assertThat(matcher.find()).isTrue();
+        String accessToken = matcher.group(1);
+        assertThat(accessToken).isNotBlank();
+        var claims = jwtTokenProvider.parseClaims(accessToken);
+        jwtTokenProvider.validateClaims(claims);
+        assertThat(jwtTokenProvider.getMemberId(claims)).isEqualTo(
+            members.findByProviderAndProviderId(AuthProvider.GITHUB, "501").orElseThrow().getId());
     }
 
     private String startLogin(MockHttpSession session) throws Exception {
