@@ -1,7 +1,7 @@
 -- Minty 로컬 예시 데이터 2판 (dummy-v2.sql)
 --
 -- 넣는 데이터
---   예시 회원 7명, 회의 10개(종료·진행 중·예정·취소), 참여자, 녹음과 회의 내용(발화),
+--   예시 회원 7명, 회의 10개(종료·진행 중·예정·취소), 참여자, 녹음과 회의 전문,
 --   회의록(완료·배포·실패·요약 중·대기), 수정 기록, 의견, 채팅, 알림.
 --   이름과 연락처는 모두 테스트용으로 지은 것입니다.
 --
@@ -18,7 +18,7 @@
 --   NULL로 두거나 없는 ID면 내 계정은 연결하지 않습니다.
 --
 -- 실행 순서
---   init.sql → dummy.sql → init-v2.sql(생일 컬럼 삭제) 다음에 실행합니다.
+--   init.sql → dummy.sql → init-v2.sql → init-v3.sql → dummy-v2.sql 순서로 실행합니다.
 --   회의 날짜는 실행한 날을 기준으로 정합니다(예: 3일 전에 끝난 회의, 4일 뒤 예정 회의).
 --
 -- 실행 방법 (저장소 루트에서)
@@ -51,7 +51,7 @@ proc: BEGIN
     DECLARE m_a, m_b, m_c, m_d, m_e, m_new, m_out BIGINT;
     DECLARE mt1, mt2, mt3, mt4, mt5, mt6, mt7, mt8, mt9, mt10 BIGINT;
     DECLARE p1a, p1b, p1c, p2b, p2c, p6a, p6b BIGINT;
-    DECLARE v_rec, v_tr, v_min, v_cm BIGINT;
+    DECLARE v_rec, v_min, v_cm BIGINT;
     DECLARE v_doc1_ai, v_doc1_edit, v_doc1_comment, v_doc1_now, v_doc2_ai, v_doc2_now, v_doc10 MEDIUMTEXT;
 
     IF EXISTS (SELECT 1 FROM members WHERE provider = 'KAKAO' AND provider_id = 'dummy-v2-1') THEN
@@ -223,54 +223,52 @@ proc: BEGIN
     INSERT INTO meeting_participants (meeting_id, member_id, role, invite_status, joined_at, created_at, updated_at)
     VALUES (mt6, m_d, 'ATTENDEE', 'ACCEPTED', NULL, v_now, v_now);
 
-    -- ---------- 녹음·회의 내용·발화 ----------
+    -- ---------- 녹음·회의 전문 ----------
+    -- 완료 전문은 원래 문장 순서를 유지하고 줄바꿈으로 구분합니다. 미완료·실패의 content는 NULL입니다.
     -- 회의 1·2·3·10은 변환 완료(DONE), 회의 4는 변환 중(PROCESSING). 회의 5는 녹음이 아직 없습니다.
     INSERT INTO recordings (meeting_id, file_path, duration_seconds, created_at, updated_at)
     VALUES (mt1, 'recordings/dummy-v2-weekly-planning.webm', 3540, v_now, v_now);
     SET v_rec = LAST_INSERT_ID();
-    INSERT INTO transcripts (recording_id, status, created_at, updated_at) VALUES (v_rec, 'DONE', v_now, v_now);
-    SET v_tr = LAST_INSERT_ID();
-    INSERT INTO transcript_segments (transcript_id, start_ms, end_ms, content, created_at, updated_at)
-    VALUES (v_tr, 0, 8000, '이번 주 회의를 시작하겠습니다. 회의록 편집 화면 진행 상황부터 보겠습니다.', v_now, v_now),
-           (v_tr, 9000, 17000, '자동 저장과 의견 달기는 동작합니다. 배포 기능도 붙였습니다.', v_now, v_now),
-           (v_tr, 18000, 26000, '수정 기록이 너무 잘게 쪼개지지 않으면 좋겠습니다.', v_now, v_now),
-           (v_tr, 27000, 35000, '그럼 편집을 마칠 때 기록을 남기는 방식으로 하죠.', v_now, v_now),
-           (v_tr, 36000, 44000, '다음 주까지 저장 버튼 위치를 정리해서 공유하겠습니다.', v_now, v_now);
+    INSERT INTO transcripts (recording_id, status, content, created_at, updated_at)
+    VALUES (v_rec, 'DONE', CONCAT(
+        '이번 주 회의를 시작하겠습니다. 회의록 편집 화면 진행 상황부터 보겠습니다.', CHAR(10),
+        '자동 저장과 의견 달기는 동작합니다. 배포 기능도 붙였습니다.', CHAR(10),
+        '수정 기록이 너무 잘게 쪼개지지 않으면 좋겠습니다.', CHAR(10),
+        '그럼 편집을 마칠 때 기록을 남기는 방식으로 하죠.', CHAR(10),
+        '다음 주까지 저장 버튼 위치를 정리해서 공유하겠습니다.'), v_now, v_now);
 
     INSERT INTO recordings (meeting_id, file_path, duration_seconds, created_at, updated_at)
     VALUES (mt2, 'recordings/dummy-v2-release-check.webm', 3300, v_now, v_now);
     SET v_rec = LAST_INSERT_ID();
-    INSERT INTO transcripts (recording_id, status, created_at, updated_at) VALUES (v_rec, 'DONE', v_now, v_now);
-    SET v_tr = LAST_INSERT_ID();
-    INSERT INTO transcript_segments (transcript_id, start_ms, end_ms, content, created_at, updated_at)
-    VALUES (v_tr, 0, 8000, '출시 전 점검 목록을 하나씩 보겠습니다.', v_now, v_now),
-           (v_tr, 9000, 17000, '결제 테스트는 모두 통과했습니다.', v_now, v_now),
-           (v_tr, 18000, 26000, '알림 문구는 한 번 더 다듬어야 합니다.', v_now, v_now),
-           (v_tr, 27000, 35000, '배포는 금요일 오후로 하겠습니다.', v_now, v_now);
+    INSERT INTO transcripts (recording_id, status, content, created_at, updated_at)
+    VALUES (v_rec, 'DONE', CONCAT(
+        '출시 전 점검 목록을 하나씩 보겠습니다.', CHAR(10),
+        '결제 테스트는 모두 통과했습니다.', CHAR(10),
+        '알림 문구는 한 번 더 다듬어야 합니다.', CHAR(10),
+        '배포는 금요일 오후로 하겠습니다.'), v_now, v_now);
 
     INSERT INTO recordings (meeting_id, file_path, duration_seconds, created_at, updated_at)
     VALUES (mt3, 'recordings/dummy-v2-design-review.webm', 2700, v_now, v_now);
     SET v_rec = LAST_INSERT_ID();
-    INSERT INTO transcripts (recording_id, status, created_at, updated_at) VALUES (v_rec, 'DONE', v_now, v_now);
-    SET v_tr = LAST_INSERT_ID();
-    INSERT INTO transcript_segments (transcript_id, start_ms, end_ms, content, created_at, updated_at)
-    VALUES (v_tr, 0, 8000, '오늘은 회의록 화면의 시안을 보겠습니다.', v_now, v_now),
-           (v_tr, 9000, 17000, '하이라이트 색은 세 가지로 줄이면 좋겠습니다.', v_now, v_now),
-           (v_tr, 18000, 26000, '의견 패널은 오른쪽에 고정하는 안으로 가겠습니다.', v_now, v_now);
+    INSERT INTO transcripts (recording_id, status, content, created_at, updated_at)
+    VALUES (v_rec, 'DONE', CONCAT(
+        '오늘은 회의록 화면의 시안을 보겠습니다.', CHAR(10),
+        '하이라이트 색은 세 가지로 줄이면 좋겠습니다.', CHAR(10),
+        '의견 패널은 오른쪽에 고정하는 안으로 가겠습니다.'), v_now, v_now);
 
     INSERT INTO recordings (meeting_id, file_path, duration_seconds, created_at, updated_at)
     VALUES (mt4, 'recordings/dummy-v2-retro.webm', 3600, v_now, v_now);
     SET v_rec = LAST_INSERT_ID();
-    INSERT INTO transcripts (recording_id, status, created_at, updated_at) VALUES (v_rec, 'PROCESSING', v_now, v_now);
+    INSERT INTO transcripts (recording_id, status, content, created_at, updated_at)
+    VALUES (v_rec, 'PROCESSING', NULL, v_now, v_now);
 
     INSERT INTO recordings (meeting_id, file_path, duration_seconds, created_at, updated_at)
     VALUES (mt10, 'recordings/dummy-v2-model-review.webm', 1800, v_now, v_now);
     SET v_rec = LAST_INSERT_ID();
-    INSERT INTO transcripts (recording_id, status, created_at, updated_at) VALUES (v_rec, 'DONE', v_now, v_now);
-    SET v_tr = LAST_INSERT_ID();
-    INSERT INTO transcript_segments (transcript_id, start_ms, end_ms, content, created_at, updated_at)
-    VALUES (v_tr, 0, 8000, '모델 정확도는 지난주보다 3퍼센트 올랐습니다.', v_now, v_now),
-           (v_tr, 9000, 17000, '잡음이 많은 녹음에서는 아직 오류가 많습니다.', v_now, v_now);
+    INSERT INTO transcripts (recording_id, status, content, created_at, updated_at)
+    VALUES (v_rec, 'DONE', CONCAT(
+        '모델 정확도는 지난주보다 3퍼센트 올랐습니다.', CHAR(10),
+        '잡음이 많은 녹음에서는 아직 오류가 많습니다.'), v_now, v_now);
 
     -- ---------- 회의록 ----------
     -- 문서는 TipTap JSON입니다. 의견을 단 글에는 comment 표시(commentId)가 붙습니다.
