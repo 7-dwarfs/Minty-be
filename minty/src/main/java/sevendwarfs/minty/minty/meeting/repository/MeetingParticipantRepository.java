@@ -14,10 +14,13 @@ import sevendwarfs.minty.minty.meeting.entity.MeetingStatus;
 public interface MeetingParticipantRepository extends JpaRepository<MeetingParticipant, Long> {
 
     // 캘린더용: 회원이 주최하거나 참석하는 회의 중 기간에 걸친 것을 시작 시각 순으로 찾는다.
-    // 회의 정보를 함께 가져오고(join fetch), 제외할 상태(취소)의 회의는 뺀다.
+    // 회의와 팝오버에 보여 줄 주최자·회의실을 함께 가져오고(join fetch), 제외할 상태(취소)의 회의는 뺀다.
+    // 외부 회의는 회의실이 없어서 회의실은 left join으로 가져온다.
     @Query("""
         select p from MeetingParticipant p
         join fetch p.meeting m
+        join fetch m.host
+        left join fetch m.meetingRoom
         where p.member.id = :memberId
           and m.status <> :excludedStatus
           and m.startAt < :end
