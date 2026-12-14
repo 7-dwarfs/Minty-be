@@ -1,6 +1,7 @@
 package sevendwarfs.minty.minty.notification.service;
 
 import java.io.IOException;
+import java.util.List;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -27,11 +28,21 @@ import sevendwarfs.minty.minty.notification.repository.NotificationRepository;
  */
 @Service
 @RequiredArgsConstructor
+@Transactional(readOnly = true)
 @Slf4j
 public class NotificationService {
 
     private final NotificationRepository notificationRepository;
     private final ConcurrentMap<Long, CopyOnWriteArrayList<SseEmitter>> emitters = new ConcurrentHashMap<>();
+
+    public List<NotificationResponse> findNotifications(Long memberId, boolean unreadOnly) {
+        List<Notification> notifications = unreadOnly
+                ? notificationRepository.findByReceiverIdAndReadAtIsNullOrderByCreatedAtDescIdDesc(memberId)
+                : notificationRepository.findByReceiverIdOrderByCreatedAtDescIdDesc(memberId);
+        return notifications.stream()
+                .map(NotificationResponse::from)
+                .toList();
+    }
 
     @Transactional
     public void markAsRead(Long notificationId, Long memberId) {
