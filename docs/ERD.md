@@ -8,6 +8,7 @@
 > 12월 10일 결정(회의 내용·고도화): 회의에서는 물리적인 공간에서 호스트만 발언하고 사람을 나누어 받아쓰지 않으므로, MVP의 회의 내용은 음성을 텍스트로 바꾸는 것(STT)까지이고 화자 구분이 없습니다. 회색은 고도화(다음 단계) 기능을 색으로만 구분하고, 관계(외래 키)는 다른 테이블처럼 그려 둡니다([5절](#5-ddl)).
 > 12월 11일 결정: 회원 정보에 생일을 두지 않습니다(최종 화면에 입력칸이 없음).
 > 12월 14일 결정: 회의 전문은 회의 내용(`transcripts.content`, MEDIUMTEXT) 한 컬럼에 한 덩어리로 저장합니다. 발화 테이블(`transcript_segments`)과 이를 참조하던 회색 `transcript_segment_speakers`를 지웠습니다([3절](#녹음과-회의-내용-recordings--transcripts--실시간-회의실ai-회의록-화면)).
+> 12월 14일 결정(녹음·STT, [#99](https://github.com/7-dwarfs/Minty-be/issues/99)): 회의 하나에 녹음이 여러 개일 수 있습니다(연결이 끊겼다 다시 녹음하면 새 녹음, 순서는 `created_at`). 녹음을 마친 시각(`recordings.ended_at`)을 두고, 회의 내용 상태를 회의록과 같은 `PENDING`·`PROCESSING`·`COMPLETED`·`FAILED`로 바꾸며, STT 워커 작업 번호(`stt_job_id`)·실패 시각(`failed_at`)·다시 시도한 횟수(`retry_count`)를 둡니다([3절](#녹음과-회의-내용-recordings--transcripts--실시간-회의실ai-회의록-화면)).
 > 팀 검토는 이슈 [#16](https://github.com/7-dwarfs/Minty-be/issues/16)에서 하고, 확정한 뒤 이 문서와 ERDCloud를 함께 고칩니다.
 > ERDCloud: <https://www.erdcloud.com/d/7cuTng5TR7pFh6Zmp> (팀원만 열 수 있습니다). ERDCloud의 메모는 배치 설명을 빼고 모두 이 문서에도 있습니다(테이블 위치는 ERDCloud에서 봅니다). "히스토리" 메모는 이 머리말, "[색상과 배치 안내]"는 [1절](#1-테이블-목록), "[공통 규칙]"은 [4절](#4-공통-규칙), 나머지 메모는 [3절 설계 이유](#3-설계-이유)의 같은 이름 항목입니다.
 
@@ -160,12 +161,16 @@ erDiagram
         bigint meeting_id FK
         varchar file_path
         int duration_seconds
+        datetime ended_at "NULL이면 받는 중"
     }
     transcripts {
         bigint id PK
         bigint recording_id FK "녹음당 하나"
-        varchar status "PROCESSING, DONE, FAILED"
+        varchar status "PENDING, PROCESSING, COMPLETED, FAILED"
         mediumtext content "회의 전문 (변환 전·실패면 NULL)"
+        varchar stt_job_id "STT 워커 작업 번호"
+        datetime failed_at "마지막 실패 시각"
+        int retry_count "다시 시도한 횟수"
     }
     minutes {
         bigint id PK
@@ -374,7 +379,10 @@ ERDCloud의 "[회원 · 참여자 · 회의] 어떻게 풀었나" 메모와 같�
 ### 녹음과 회의 내용 (`recordings` → `transcripts`) — 실시간 회의실·AI 회의록 화면
 
 - 실시간 회의실에서 호스트는 화면을 공유하고 말합니다. 녹음은 회의 화면에서 하고, 녹음 파일은 파일 저장소에 두고 DB에는 위치(`file_path`)만 저장합니다.
-- 녹음을 텍스트로 바꾸는(STT) 작업은 오래 걸리고 실패할 수 있어 `transcripts.status`로 진행 상태를 따로 둡니다.
+- 녹음은 회의 하나에 여러 개일 수 있습니다(12월 14일 결정). 브라우저가 녹음 조각을 보내다 연결이 끊기면 그때까지의 파일을 닫고, 다시 녹음하면 새 녹음을 만듭니다. 녹음 파일(WebM)은 첫 조각에만 머리 정보가 있어서 끊긴 파일에 새 녹음을 이어 쓰면 파일이 깨지기 때문입니다. 호스트 한 명만 녹음하므로 녹음끼리 시간이 겹치지 않고, 순서는 `created_at`으로 정합니다. 회의 전문은 녹음 순서대로 이어 붙여 보여 줍니다.
+- `recordings.ended_at`은 녹음을 마친 시각입니다. 비어 있으면 아직 조각을 받는 중이라 변환을 시작하지 않습니다. 연결이 정상으로 닫히든 끊기든 채우고, 회의가 끝나면(`ENDED`) 그 회의의 열린 녹음을 모두 닫습니다. `duration_seconds`는 녹음 중에는 알 수 없어(WebM 머리 정보에 길이가 없음) 변환할 때 잰 길이로 채웁니다. `file_path`는 녹음 시작 때 서버 저장 폴더 기준 상대 경로로 정해 둡니다.
+- 녹음을 텍스트로 바꾸는(STT) 작업은 오래 걸리고 실패할 수 있어 `transcripts.status`로 진행 상태를 따로 둡니다. 상태 이름은 회의록(`minutes.status`)과 같습니다(12월 14일 결정): 회의가 끝나면 닫힌 녹음마다 `PENDING`(변환 대기)으로 만들고, STT 워커에 맡기면 `PROCESSING`, 전문을 저장하면 `COMPLETED`, 다시 시도 한도를 넘으면 `FAILED`입니다.
+- STT 워커는 파일을 받으면 작업 번호를 먼저 돌려주고 뒤에서 변환합니다. 그 번호를 `stt_job_id`에 저장해 두어 서버가 다시 켜져도 같은 작업의 결과를 이어서 조회합니다. 실패하면 `retry_count`를 1 올리고 `PENDING`으로 되돌리며, 한도를 넘으면 `FAILED`와 `failed_at`을 남깁니다. `failed_at`은 회의록과 같이 `FAILED`일 때만 값이 있으므로, 다시 `PENDING`으로 바꿀 때는 함께 비웁니다. 실패 원인은 저장하지 않고 로그로 남깁니다.
 - 회의 내용은 녹음 하나에 하나입니다(`transcripts.recording_id` UNIQUE). STT를 다시 하면 같은 행을 덮어씁니다. 회의는 녹음(`recordings.meeting_id`)을 거쳐 찾습니다. 회의 ID를 회의 내용에도 두면 녹음의 회의와 어긋날 수 있어 두지 않았습니다.
 - AI 회의록 화면의 "회의 대화 전문"은 회의 내용마다 한 덩어리로 `transcripts.content`에 저장합니다(12월 14일 결정). 상태와 전문을 한 행에 두고, 변환이 끝나기 전이나 실패하면 `content`는 NULL입니다. TEXT(65,535바이트, 한글 약 2만 1천 자)는 1시간이 넘는 회의를 담지 못할 수 있어 회의록 문서와 같은 MEDIUMTEXT(최대 16MB)를 씁니다. 발화별 경과 시간은 보여 주지 않습니다.
 - 회의에서는 물리적인 공간에서 호스트만 발언합니다. 다른 사람이 나와 발표를 이어가도 사람을 나누어 받아쓰지 않으므로, MVP에서는 누가 말했는지(화자 구분)를 저장하지 않습니다(12월 10일 결정).
@@ -573,6 +581,7 @@ CREATE TABLE recordings (
     meeting_id       BIGINT       NOT NULL COMMENT '회의 ID',
     file_path        VARCHAR(500) NOT NULL COMMENT '저장 위치',
     duration_seconds INT          NULL     COMMENT '길이 (초)',
+    ended_at         DATETIME(6)  NULL     COMMENT '녹음을 마친 시각 (NULL이면 아직 받는 중)',
     created_at       DATETIME(6)  NOT NULL COMMENT '생성 시각',
     updated_at       DATETIME(6)  NOT NULL COMMENT '수정 시각',
     PRIMARY KEY (id),
@@ -582,11 +591,16 @@ CREATE TABLE recordings (
 CREATE TABLE transcripts (
     id           BIGINT      NOT NULL AUTO_INCREMENT COMMENT '회의 내용 ID',
     recording_id BIGINT      NOT NULL COMMENT '녹음 ID, UNIQUE',
-    status       VARCHAR(20) NOT NULL COMMENT '변환 상태: PROCESSING, DONE, FAILED',
+    status       VARCHAR(20) NOT NULL COMMENT '변환 상태: PENDING(대기), PROCESSING(변환 중), COMPLETED(변환·저장 완료), FAILED(실패)',
     content      MEDIUMTEXT  NULL     COMMENT '회의 전문 (변환이 끝나기 전·실패하면 NULL)',
+    stt_job_id   VARCHAR(64) NULL     COMMENT 'STT 워커 작업 번호 (워커에 맡기기 전이면 NULL)',
+    failed_at    DATETIME(6) NULL     COMMENT '마지막 실패 시각 (FAILED일 때만 값이 있음)',
+    retry_count  INT         NOT NULL DEFAULT 0 COMMENT '다시 시도한 횟수',
     created_at   DATETIME(6) NOT NULL COMMENT '생성 시각',
     updated_at   DATETIME(6) NOT NULL COMMENT '수정 시각',
     PRIMARY KEY (id),
+    CONSTRAINT ck_transcripts_completed_content CHECK (status <> 'COMPLETED' OR content IS NOT NULL),
+    CONSTRAINT ck_transcripts_failed_at CHECK (failed_at IS NULL OR status = 'FAILED'),
     UNIQUE KEY uk_transcripts_recording (recording_id),
     CONSTRAINT fk_transcripts_recording_id FOREIGN KEY (recording_id) REFERENCES recordings (id)
 ) COMMENT = '회의 내용 (STT 결과)';
@@ -752,8 +766,6 @@ CREATE TABLE meeting_locations (
 
 ### 기록과 회의록
 
-- **녹음 단위:** 회의당 녹음 파일 하나인지, 녹음을 멈췄다 다시 시작하면 여러 개인지 정해야 합니다. 여러 개면 회의 전문을 녹음마다 나눠 보여 줄지 이어 붙일지도 정해야 합니다.
-- **STT 다시 하기:** 지금은 녹음 하나에 회의 내용 하나이고 다시 변환하면 덮어씁니다. 이전 결과를 남겨야 하면 `transcripts.recording_id`의 UNIQUE를 풉니다.
 - **실행 과제 담당자:** 회의록이 문서가 되어 담당자·기한은 문서 안의 글로만 남습니다(12월 9일). 담당자별 과제 목록이나 기한 알림이 필요하면 별도 테이블을 다시 두거나 AI 결과를 따로 저장해야 합니다.
 - **목록 화면의 건수:** "핵심 결정 N건 · 실행 과제 N건"을 문서에서 어떻게 셀지 정해야 합니다. 제안: 문서 구조로 항목을 구분할 수 있을 때만 계산하고, 자유 편집으로 구분이 어려우면 건수 표시를 뺍니다.
 - **수정 기록 보존:** 기록은 지우지 않고 편집을 마칠 때마다 문서 전체를 남깁니다. 오래된 기록을 정리할 기간을 둘지 정해야 합니다. AI가 처음 만든 원본은 1번 기록(`AI_GENERATED`)으로 남습니다.
@@ -765,7 +777,6 @@ CREATE TABLE meeting_locations (
 - **표준 템플릿:** 초기 문서의 3절·7절 구성을 정해야 합니다. 제안: 고정 초기 템플릿으로 시작하고, 문서에 적은 다음 일정은 예약과 별개로 둡니다. 한줄 요약은 12월 10일에 문서와 따로 컬럼(`one_line_summary`)으로 두기로 했습니다.
 - **과거 이력과 복원 후 의견 연결:** 과거 의견의 수정 전 내용까지 재현할지, 복원한 문서에 표시가 없는 의견을 어떻게 다룰지 정해야 합니다. 제안: 불변 문서 기록과 현재 의견은 분리하고, 연결 없는 의견도 패널에 표시합니다. 삭제한 의견은 문서 복원만으로 되살리지 않습니다.
 - **활동 표시:** 의견·답글 활동의 히스토리 문구·아이콘을 정해야 합니다. 제안: 의견·답글은 문서 수정 기록과 구분해 보여 줍니다. 회의록 수정 알림은 보내지 않습니다(12월 10일 결정).
-- **상태 이름 맞추기:** 회의 내용(`transcripts.status`)은 아직 `PROCESSING`·`DONE`·`FAILED`입니다. 회의록과 같이 `PENDING`·`COMPLETED`로 맞출지 정해야 합니다. 제안: 맞춥니다.
 
 ### DB 규칙
 
