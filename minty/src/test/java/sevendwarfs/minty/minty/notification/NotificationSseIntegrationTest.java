@@ -2,11 +2,6 @@ package sevendwarfs.minty.minty.notification;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import jakarta.servlet.FilterChain;
-import jakarta.servlet.ServletException;
-import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
-import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -22,19 +17,13 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.web.server.LocalServerPort;
-import org.springframework.context.annotation.Bean;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
-import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
-import org.springframework.security.config.annotation.web.builders.HttpSecurity;
-import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.security.web.SecurityFilterChain;
-import org.springframework.security.web.authentication.AnonymousAuthenticationFilter;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.util.ReflectionTestUtils;
-import org.springframework.web.filter.OncePerRequestFilter;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
+import sevendwarfs.minty.minty.common.security.jwt.JwtTokenProvider;
 import sevendwarfs.minty.minty.notification.dto.NotificationResponse;
 import sevendwarfs.minty.minty.notification.entity.NotificationType;
 import sevendwarfs.minty.minty.notification.service.NotificationService;
@@ -49,12 +38,17 @@ class NotificationSseIntegrationTest {
     @Autowired
     private NotificationService notificationService;
 
+    @Autowired
+    private JwtTokenProvider jwtTokenProvider;
+
     @Test
     @DisplayName("HTTP 클라이언트가 SSE 구독 후 공통 응답 형식의 알림을 수신한다")
     void clientReceivesNotification() throws Exception {
         // given
         HttpRequest request = HttpRequest.newBuilder()
                 .uri(URI.create("http://localhost:" + port + "/api/notifications/stream"))
+                .header(HttpHeaders.AUTHORIZATION,
+                        JwtTokenProvider.BEARER_PREFIX + jwtTokenProvider.createAccessToken(1L))
                 .header("Accept", MediaType.TEXT_EVENT_STREAM_VALUE)
                 .GET()
                 .build();
@@ -93,24 +87,5 @@ class NotificationSseIntegrationTest {
         assertThat(emitters.containsKey(1L)).isTrue();
         CopyOnWriteArrayList<?> connections = (CopyOnWriteArrayList<?>) emitters.get(1L);
         return (SseEmitter) connections.getFirst();
-    }
-
-    @TestConfiguration
-    static class TestSecurityConfiguration {
-
-        @Bean
-        SecurityFilterChain testSecurityFilterChain(HttpSecurity http) throws Exception {
-            return http.authorizeHttpRequests(authorize -> authorize.anyRequest().permitAll())
-                    .addFilterBefore(new OncePerRequestFilter() {
-                        @Override
-                        protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response,
-                                FilterChain chain) throws ServletException, IOException {
-                            SecurityContextHolder.getContext().setAuthentication(
-                                    new UsernamePasswordAuthenticationToken(1L, null, List.of()));
-                            chain.doFilter(request, response);
-                        }
-                    }, AnonymousAuthenticationFilter.class)
-                    .build();
-        }
     }
 }
