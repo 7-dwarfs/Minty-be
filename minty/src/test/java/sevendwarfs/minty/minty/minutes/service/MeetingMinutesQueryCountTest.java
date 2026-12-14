@@ -10,6 +10,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.dao.IncorrectResultSizeDataAccessException;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.annotation.Transactional;
 import sevendwarfs.minty.minty.meeting.entity.InviteStatus;
@@ -27,6 +28,7 @@ import sevendwarfs.minty.minty.recording.entity.Recording;
 import sevendwarfs.minty.minty.recording.entity.TranscriptStatus;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static sevendwarfs.minty.minty.minutes.support.MeetingMinutesFixtures.member;
 import static sevendwarfs.minty.minty.minutes.support.MeetingMinutesFixtures.meeting;
 import static sevendwarfs.minty.minty.minutes.support.MeetingMinutesFixtures.minutes;
@@ -52,7 +54,7 @@ class MeetingMinutesQueryCountTest {
     private MeetingMinutesService meetingMinutesService;
 
     @Test
-    @DisplayName("참여자와 녹음이 2개에서 6개로 늘어도 완료 조회 SQL은 4번이다")
+    @DisplayName("녹음 하나에서 참여자가 2명에서 6명으로 늘어도 완료 조회 SQL은 4번이다")
     void findMeetingMinutes_constantQueryCount() {
         // given
         Fixture small = createFixture(2, "small");
@@ -80,6 +82,23 @@ class MeetingMinutesQueryCountTest {
         assertThat(statistics.getPrepareStatementCount()).isEqualTo(largeCount);
     }
 
+    @Test
+    @DisplayName("H2의 회의별 전사 두 행은 임의 선택이나 병합 없이 단건 예외를 낸다")
+    void findMeetingMinutes_duplicateTranscripts() {
+        // given
+        Fixture fixture = createFixture(2, "duplicate");
+        Meeting meeting = entityManager.find(Meeting.class, fixture.meetingId());
+        Recording duplicate = persist(recording(meeting, "recording/duplicate-extra.wav"));
+        persist(transcript(duplicate, TranscriptStatus.DONE, "중복 전문"));
+        entityManager.flush();
+        entityManager.clear();
+
+        // when & then
+        assertThatThrownBy(() -> meetingMinutesService.findMeetingMinutes(fixture.meetingId(), fixture.hostId()))
+                .isInstanceOf(IncorrectResultSizeDataAccessException.class)
+                .hasRootCauseInstanceOf(org.hibernate.NonUniqueResultException.class);
+    }
+
     private Fixture createFixture(int count, String code) {
         Organization organization = persist(organization("예시 소속 " + code));
         MeetingRoom room = persist(room(organization, "사내 회의실", 10));
@@ -94,19 +113,12 @@ class MeetingMinutesQueryCountTest {
             participants.add(persist(
                     participant(meeting, attendee, ParticipantRole.ATTENDEE, InviteStatus.ACCEPTED)));
         }
-        List<Recording> recordings = new ArrayList<>();
-        List<String> expectedContents = new ArrayList<>();
-        for (int index = 0; index < count; index++) {
-            recordings.add(persist(recording(meeting, "recording/" + code + index + ".wav")));
-            expectedContents.add(code + " 녹음 " + index + " 전문");
-        }
-        // 전사를 녹음의 역순으로 저장해 전사 ID가 아니라 녹음 ID 순서로 잇는지 확인한다.
-        for (int index = count - 1; index >= 0; index--) {
-            persist(transcript(recordings.get(index), TranscriptStatus.DONE, expectedContents.get(index)));
-        }
+        Recording recording = persist(recording(meeting, "recording/" + code + ".wav"));
+        String content = "  " + code + " 첫 줄\n\n두 번째 줄\r\n마지막 줄  \n";
+        persist(transcript(recording, TranscriptStatus.DONE, content));
         persist(minutes(meeting, MinutesStatus.COMPLETED, minutesDocument(),
                 participants.get(count - 1)));
-        return new Fixture(meeting.getId(), hostMember.getId(), count, String.join("\n", expectedContents));
+        return new Fixture(meeting.getId(), hostMember.getId(), count, content);
     }
 
     private void assertMinutesView(MeetingMinutesResponseDTO response, Fixture fixture) {

@@ -2,7 +2,6 @@ package sevendwarfs.minty.minty.minutes.service;
 
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -36,7 +35,6 @@ public class MeetingMinutesService {
 
     private static final String WITHDRAWN_NAME = "탈퇴한 회원";
     private static final String UNKNOWN_NAME = "이름 없음";
-    private static final String TRANSCRIPT_SEPARATOR = "\n";
 
     private final MinutesAccessService minutesAccessService;
     private final MeetingMinutesTranscriptRepository transcriptRepository;
@@ -81,37 +79,12 @@ public class MeetingMinutesService {
     }
 
     private TranscriptDTO findTranscript(Long meetingId) {
-        List<Transcript> transcripts = transcriptRepository.findAllWithRecordingByMeetingId(meetingId);
-        TranscriptStatus status = aggregateStatus(transcripts);
-        if (status == null) {
+        Transcript transcript = transcriptRepository.findByMeetingId(meetingId).orElse(null);
+        if (transcript == null) {
             return new TranscriptDTO(null, null);
         }
-        if (status != TranscriptStatus.DONE) {
-            return new TranscriptDTO(status.name(), null);
-        }
-        return new TranscriptDTO(status.name(), joinContents(transcripts));
-    }
-
-    // 임시안: 복수 녹음의 전문은 녹음 ID 순서대로 개행으로 잇고, 전문이 없는 행은 건너뛴다.
-    private String joinContents(List<Transcript> transcripts) {
-        List<String> contents = transcripts.stream()
-                .map(Transcript::getContent)
-                .filter(Objects::nonNull)
-                .toList();
-        return contents.isEmpty() ? null : String.join(TRANSCRIPT_SEPARATOR, contents);
-    }
-
-    private TranscriptStatus aggregateStatus(List<Transcript> transcripts) {
-        if (transcripts.isEmpty()) {
-            return null;
-        }
-        if (transcripts.stream().anyMatch(t -> t.getStatus() == TranscriptStatus.PROCESSING)) {
-            return TranscriptStatus.PROCESSING;
-        }
-        if (transcripts.stream().anyMatch(t -> t.getStatus() == TranscriptStatus.FAILED)) {
-            return TranscriptStatus.FAILED;
-        }
-        return TranscriptStatus.DONE;
+        return new TranscriptDTO(transcript.getStatus().name(),
+                transcript.getStatus() == TranscriptStatus.DONE ? transcript.getContent() : null);
     }
 
     // 회의록을 조회하고, 기존 참여자 정보에서 마지막 수정자를 찾아 응답 객체를 만든다.

@@ -8,6 +8,7 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.IncorrectResultSizeDataAccessException;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
@@ -56,7 +57,7 @@ class MeetingMinutesControllerTest {
                 JsonMapper.builder().build().readTree(minutesDocument()),
                 3, host, START_AT.plusHours(1));
         MeetingMinutesResponseDTO response = new MeetingMinutesResponseDTO(meeting,
-                new TranscriptDTO("DONE", "첫 녹음 전문\n두 번째 녹음 전문"), minutes,
+                new TranscriptDTO("DONE", "  단일 녹음 첫 줄\n\n두 번째 줄  \n"), minutes,
                 new ViewerDTO(100L, "홍길동", true));
         given(meetingMinutesService.findMeetingMinutes(10L, 1L)).willReturn(response);
 
@@ -69,7 +70,7 @@ class MeetingMinutesControllerTest {
                 .andExpect(jsonPath("$.data.meeting.startAt").value("2026-12-15T14:00:00"))
                 .andExpect(jsonPath("$.data.meeting.participants[0].role").value("HOST"))
                 .andExpect(jsonPath("$.data.transcript.status").value("DONE"))
-                .andExpect(jsonPath("$.data.transcript.content").value("첫 녹음 전문\n두 번째 녹음 전문"))
+                .andExpect(jsonPath("$.data.transcript.content").value("  단일 녹음 첫 줄\n\n두 번째 줄  \n"))
                 .andExpect(jsonPath("$.data.transcript.segments").doesNotExist())
                 .andExpect(jsonPath("$.data.minutes.version").isNumber())
                 .andExpect(jsonPath("$.data.minutes.version").value(3))
@@ -117,6 +118,21 @@ class MeetingMinutesControllerTest {
                 .andExpect(jsonPath("$.status").value(code.getStatus().value()))
                 .andExpect(jsonPath("$.message").value(ResponseMessage.FAILURE.getMessage()))
                 .andExpect(jsonPath("$.data.code").value(code.name()))
+                .andExpect(jsonPath("$.data.detail").isEmpty());
+    }
+
+    @Test
+    @DisplayName("중복 전사 단건 예외는 기존 서버 오류 응답으로 반환한다")
+    void findMeetingMinutes_duplicateTranscripts() throws Exception {
+        // given
+        given(meetingMinutesService.findMeetingMinutes(10L, 1L))
+                .willThrow(new IncorrectResultSizeDataAccessException(1, 2));
+
+        // when & then
+        mockMvc.perform(get("/api/meetings/10/minutes").header("X-Member-Id", 1L))
+                .andExpect(status().isInternalServerError())
+                .andExpect(jsonPath("$.status").value(500))
+                .andExpect(jsonPath("$.data.code").value("INTERNAL_ERROR"))
                 .andExpect(jsonPath("$.data.detail").isEmpty());
     }
 
