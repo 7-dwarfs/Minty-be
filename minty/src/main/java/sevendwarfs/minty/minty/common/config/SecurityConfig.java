@@ -1,4 +1,4 @@
-package sevendwarfs.minty.minty.common.security.jwt;
+package sevendwarfs.minty.minty.common.config;
 
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
@@ -15,6 +15,12 @@ import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import sevendwarfs.minty.minty.auth.service.AuthService;
+import sevendwarfs.minty.minty.common.security.jwt.JwtAuthenticationFilter;
+import sevendwarfs.minty.minty.common.security.jwt.JwtOAuthFailureHandler;
+import sevendwarfs.minty.minty.common.security.jwt.JwtOAuthSuccessHandler;
+import sevendwarfs.minty.minty.common.security.jwt.JwtSecurityErrorResponse;
+import sevendwarfs.minty.minty.common.security.jwt.JwtTokenProvider;
+import sevendwarfs.minty.minty.common.security.jwt.OAuthPopupPage;
 import java.util.List;
 
 @Configuration
