@@ -8,6 +8,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.springframework.test.util.ReflectionTestUtils;
 import sevendwarfs.minty.minty.meeting.entity.Meeting;
 import sevendwarfs.minty.minty.minutes.dto.MinutesResponse;
 import sevendwarfs.minty.minty.minutes.entity.Minutes;
@@ -18,7 +19,9 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -30,6 +33,7 @@ import static org.mockito.Mockito.when;
 class MinutesServiceTest {
 
     private static final long MEETING_ID = 1L;
+    private static final long MINUTES_ID = 99L;
     private static final String TRANSCRIPT = "회의 전사 내용";
     private static final String ONE_LINE = "회의 핵심을 한 줄로 요약했습니다.";
     private static final String ITEMS_JSON = """
@@ -160,19 +164,35 @@ class MinutesServiceTest {
     }
 
     @Test
-    @DisplayName("저장된 Tiptap 문서를 조회하면 같은 문서를 반환한다")
+    @DisplayName("회의 ID로 저장된 Tiptap 문서를 조회하면 회의록 ID가 달라도 같은 문서를 반환한다")
     void findMinutes_roundTripsTiptapDocument() {
         // given
         JsonNode document = jsonMapper.readTree(TIPTAP_DOCUMENT_JSON);
         Minutes minutes = Minutes.builder().meeting(mock(Meeting.class)).build();
+        ReflectionTestUtils.setField(minutes, "id", MINUTES_ID);
         minutes.startProcessing();
         minutes.completeGeneration(jsonMapper.writeValueAsString(document), ONE_LINE);
-        when(minutesRepository.findById(MEETING_ID)).thenReturn(Optional.of(minutes));
+        when(minutesRepository.findByMeetingId(MEETING_ID)).thenReturn(Optional.of(minutes));
 
         // when
         MinutesResponse response = minutesService.findMinutes(MEETING_ID);
 
         // then
         assertThat(response.getContent()).isEqualTo(document);
+        verify(minutesRepository).findByMeetingId(MEETING_ID);
+        verify(minutesRepository, never()).findById(anyLong());
+    }
+
+    @Test
+    @DisplayName("회의 ID에 해당하는 회의록이 없으면 IllegalArgumentException이 난다")
+    void findMinutes_notFound() {
+        // given
+        long missingMeetingId = 999L;
+        when(minutesRepository.findByMeetingId(missingMeetingId)).thenReturn(Optional.empty());
+
+        // when & then
+        assertThatThrownBy(() -> minutesService.findMinutes(missingMeetingId))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("meetingId=" + missingMeetingId);
     }
 }

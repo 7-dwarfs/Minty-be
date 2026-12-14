@@ -31,8 +31,8 @@ public class MinutesService {
     private final EntityManager entityManager;
 
     @Transactional(readOnly = true)
-    public MinutesResponse findMinutes(long minutesId) {
-        Minutes minutes = getMinutes(minutesId);
+    public MinutesResponse findMinutes(long meetingId) {
+        Minutes minutes = getMinutes(meetingId);
         String rawContent = minutes.getContent();
         JsonNode content = rawContent == null ? null : jsonMapper.readTree(rawContent);
         return MinutesResponse.of(content);
@@ -89,8 +89,8 @@ public class MinutesService {
         return String.join("\n", contents);
     }
 
-    private Minutes getMinutes(long minutesId) {
-        return minutesRepository.findById(minutesId)
-                .orElseThrow(() -> new IllegalArgumentException("회의록을 찾을 수 없습니다. minutesId=" + minutesId));
+    private Minutes getMinutes(long meetingId) {
+        return minutesRepository.findByMeetingId(meetingId)
+                .orElseThrow(() -> new IllegalArgumentException("회의록을 찾을 수 없습니다. meetingId=" + meetingId));
     }
 }

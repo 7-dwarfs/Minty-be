@@ -18,18 +18,18 @@ import sevendwarfs.minty.minty.minutes.service.MinutesService;
 /**
  * 회의록 조회, 수정, 재시도와 PDF 요청을 받습니다.
  */
-@RequestMapping("/api/minutes")
+@RequestMapping("/api/meetings/{meetingId}/minutes")
 @RestController
 @Tag(name = "Minutes", description = "회의록 조회, 수정, 재시도 및 PDF 내보내기 API")
 @RequiredArgsConstructor
 public class MinutesController {
     private final MinutesService minutesService;
 
-    @GetMapping("/{minutesId}")
+    @GetMapping
     public ResponseEntity<ApiResponse<MinutesResponse>> findMinutes(
-        @PathVariable long minutesId
+        @PathVariable long meetingId
     ) {
-        MinutesResponse response = minutesService.findMinutes(minutesId);
+        MinutesResponse response = minutesService.findMinutes(meetingId);
         return ResponseEntity.ok(
             ApiResponse.of(HttpStatus.OK,
                 response,
@@ -39,7 +39,7 @@ public class MinutesController {
 
 
     @Operation(summary = "AI 회의록 재생성 시도 API")
-    @PostMapping("/retry/{meetingId}")
+    @PostMapping("/retry")
     public ResponseEntity<ApiResponse<MinutesResponse>> retry(@PathVariable long meetingId) {
         MinutesResponse response = minutesService.generate(meetingId);
         return ResponseEntity.ok(ApiResponse.of(HttpStatus.OK, response, ResponseMessage.SUCCESS));
