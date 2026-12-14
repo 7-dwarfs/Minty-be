@@ -27,18 +27,15 @@ public class WebsocketConnectionHandler extends TextWebSocketHandler {
     private final WebSocketMessageCodec codec;
     private final WebSocketMessageRouter messageRouter;
 
-    // 인증 구현 전까지 사용할 임시 memberId
-    private final AtomicLong memberIdGenerator =
-        new AtomicLong(1L);
 
     //연결후 세션에 저장
     @Override
     public void afterConnectionEstablished(WebSocketSession session) throws Exception {
-        long memberId = memberIdGenerator.getAndIncrement();
 
-        ClientSession clientSession = new ClientSession(session, memberId);
+        ClientSession clientSession = new ClientSession(session);
         sessionRegistry.registerSession(clientSession);
-        log.info("New websocket connection established. memberId: {}", memberId);
+        log.info("New websocket connection established. peerId: {}",
+            clientSession.getPeerId());
 
     }
 
