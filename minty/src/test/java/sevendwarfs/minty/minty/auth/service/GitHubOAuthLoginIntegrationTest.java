@@ -6,6 +6,7 @@ import static org.springframework.security.test.web.servlet.response.SecurityMoc
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.sun.net.httpserver.HttpExchange;
@@ -95,13 +96,19 @@ class GitHubOAuthLoginIntegrationTest {
 
         // when
         login("first");
-        login("second");
+        String token = login("second");
 
         // then
         var member = members.findByProviderAndProviderId(AuthProvider.GITHUB, "501").orElseThrow();
         assertThat(member.getEmail()).isEqualTo("minty@example.org");
         assertThat(member.isProfileCompleted()).isFalse();
         assertThat(members.count()).isEqualTo(before + 1);
+        mvc.perform(get("/users/me").header("Authorization", "Bearer " + token))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.status").value(200))
+            .andExpect(jsonPath("$.data.id").value(member.getId()))
+            .andExpect(jsonPath("$.data.name").value("민트"))
+            .andExpect(jsonPath("$.data.profileCompleted").value(false));
     }
 
     @Test
@@ -126,7 +133,7 @@ class GitHubOAuthLoginIntegrationTest {
     @DisplayName("프론트엔드의 Bearer 요청에 필요한 CORS 사전 요청을 허용한다")
     void allowsFrontendBearerPreflight() throws Exception {
         // when
-        var response = mvc.perform(options("/api/members")
+        var response = mvc.perform(options("/users/me")
                 .header("Origin", "http://localhost:5173")
                 .header("Access-Control-Request-Method", "GET")
                 .header("Access-Control-Request-Headers", "authorization"))
@@ -141,7 +148,7 @@ class GitHubOAuthLoginIntegrationTest {
     @DisplayName("인증 없이 보호된 API를 호출하면 공통 형식의 401을 반환한다")
     void protectedApiWithoutTokenReturnsUnauthorized() throws Exception {
         // when
-        var response = mvc.perform(get("/api/members"))
+        var response = mvc.perform(get("/users/me"))
             .andExpect(status().isUnauthorized()).andReturn().getResponse();
 
         // then
@@ -149,7 +156,20 @@ class GitHubOAuthLoginIntegrationTest {
         assertThat(response.getContentAsString()).contains("\"code\":\"UNAUTHORIZED\"");
     }
 
-    private void login(String code) throws Exception {
+    @Test
+    @DisplayName("토큰의 회원이 존재하지 않으면 내 정보 조회를 거부한다")
+    void rejectsMissingMember() throws Exception {
+        // given
+        String token = jwtTokenProvider.createAccessToken(Long.MAX_VALUE);
+
+        // when
+        var result = mvc.perform(get("/users/me").header("Authorization", "Bearer " + token));
+
+        // then
+        result.andExpect(status().isUnauthorized()).andExpect(jsonPath("$.status").value(401));
+    }
+
+    private String login(String code) throws Exception {
         var session = new MockHttpSession();
         String state = startLogin(session);
         var result = mvc.perform(get("/login/oauth2/code/github").session(session)
@@ -176,6 +196,7 @@ class GitHubOAuthLoginIntegrationTest {
         jwtTokenProvider.validateClaims(claims);
         assertThat(jwtTokenProvider.getMemberId(claims)).isEqualTo(
             members.findByProviderAndProviderId(AuthProvider.GITHUB, "501").orElseThrow().getId());
+        return accessToken;
     }
 
     private String startLogin(MockHttpSession session) throws Exception {
