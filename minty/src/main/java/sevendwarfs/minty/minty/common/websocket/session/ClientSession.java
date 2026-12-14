@@ -16,16 +16,30 @@ public class ClientSession {
     private final String peerId;
 
     //요청한 사용자
-    private final long  memberId;
+    private volatile Long memberId;
 
     //연결한 websocket객체
     private final WebSocketSession websocketSession;
 
-    public ClientSession(WebSocketSession websocketSession, long memberId) {
+    public ClientSession(WebSocketSession websocketSession) {
         this.websocketSession = Objects.requireNonNull(websocketSession);
-        this.memberId = memberId;
         this.sessionId = websocketSession.getId();
         this.peerId = UUID.randomUUID().toString();
+    }
+    public synchronized boolean authenticate(Long authenticatedMemberId) {
+        if (authenticatedMemberId == null || authenticatedMemberId <= 0) {
+            return false;
+        }
+
+        if (memberId != null) {
+            return memberId.equals(authenticatedMemberId);
+        }
+
+        memberId = authenticatedMemberId;
+        return true;
+    }
+    public boolean isAuthenticated() {
+        return memberId != null;
     }
     public boolean isOpen() {
         return websocketSession.isOpen();

@@ -12,7 +12,10 @@ public enum SignalMsgTypeForBroadcast {
     JOINED,      // JOIN 요청에 대한 서버의 응답(내가 쓸 id와 방에 이미 있는 참가자 목록, 또는 현재 송출 중인지 여부)
     PEER_JOINED, // 다른 클라이언트가 서버에 참가했다
     PEER_LEFT,   // 다른 클라이언트가 서버에서 나갔다
+    PARTICIPANTS, // 현재 접속한 참여자 수와 이름 목록
     BROADCAST_ENDED, // 회의가 종료되었다(송출자 퇴장)
-    ERROR // 요청이 거절됐다(사유는 payload의 code 참고)
+    ERROR, // 요청이 거절됐다(사유는 payload의 code 참고)
 
+    /* 양방향 메세지 */
+    MEDIA_STATE
 }
