@@ -40,6 +40,8 @@ import sevendwarfs.minty.minty.meeting.entity.MeetingParticipant;
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class Minutes {
 
+    private static final int MAX_ONE_LINE_SUMMARY_LENGTH = 255;
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
@@ -57,7 +59,7 @@ public class Minutes {
     @Column(columnDefinition = "MEDIUMTEXT")
     private String content;
 
-    @Column(length = 255)
+    @Column(length = MAX_ONE_LINE_SUMMARY_LENGTH)
     private String oneLineSummary;
 
     @Column(nullable = false)
@@ -89,5 +91,48 @@ public class Minutes {
         this.meeting = meeting;
         this.status = MinutesStatus.PENDING;
         this.version = 0;
+    }
+
+    public void startProcessing() {
+        validateStatus(MinutesStatus.PENDING);
+        this.status = MinutesStatus.PROCESSING;
+    }
+
+    public void completeGeneration(String content, String oneLineSummary) {
+        validateStatus(MinutesStatus.PROCESSING);
+        if (content == null || content.isBlank()) {
+            throw new IllegalArgumentException("요약을 완료하려면 회의록 본문이 필요합니다.");
+        }
+        if (oneLineSummary != null && oneLineSummary.length() > MAX_ONE_LINE_SUMMARY_LENGTH) {
+            throw new IllegalArgumentException("한줄 요약은 255자 이하여야 합니다.");
+        }
+        this.content = content;
+        this.oneLineSummary = oneLineSummary;
+        this.failedAt = null;
+        this.status = MinutesStatus.COMPLETED;
+    }
+
+    public void failGeneration(LocalDateTime failedAt) {
+        validateStatus(MinutesStatus.PROCESSING);
+        if (failedAt == null) {
+            throw new IllegalArgumentException("요약 실패 시각이 필요합니다.");
+        }
+        this.failedAt = failedAt;
+        this.content = null;
+        this.oneLineSummary = null;
+        this.status = MinutesStatus.FAILED;
+    }
+
+    // 재시도를 대기열에 넣기 전에 이전 시도의 실패 시각을 비운다.
+    public void retryGeneration() {
+        validateStatus(MinutesStatus.FAILED);
+        this.failedAt = null;
+        this.status = MinutesStatus.PENDING;
+    }
+
+    private void validateStatus(MinutesStatus expectedStatus) {
+        if (status != expectedStatus) {
+            throw new IllegalStateException("회의록 상태가 " + expectedStatus + "이어야 합니다. 현재 상태=" + status);
+        }
     }
 }
