@@ -7,7 +7,6 @@ import org.springframework.core.annotation.Order;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
-import org.springframework.web.bind.MissingRequestHeaderException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
@@ -41,12 +40,6 @@ public class MinutesExceptionHandler {
     @ExceptionHandler({HttpMessageNotReadableException.class, MethodArgumentTypeMismatchException.class})
     public ResponseEntity<ApiResponse<MinutesErrorResponseDTO>> handleInvalidInput(Exception exception) {
         return failure(MinutesErrorCode.INVALID_INPUT, null);
-    }
-
-    @ExceptionHandler(MissingRequestHeaderException.class)
-    public ResponseEntity<ApiResponse<MinutesErrorResponseDTO>> handleMissingHeader(
-            MissingRequestHeaderException exception) {
-        return failure(MinutesErrorCode.UNAUTHORIZED, null);
     }
 
     @ExceptionHandler(Exception.class)
