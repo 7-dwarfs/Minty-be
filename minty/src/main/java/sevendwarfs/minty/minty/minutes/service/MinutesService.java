@@ -11,8 +11,11 @@ import sevendwarfs.minty.minty.meeting.entity.Meeting;
 import sevendwarfs.minty.minty.minutes.dto.MinutesResponse;
 import sevendwarfs.minty.minty.minutes.entity.Minutes;
 import sevendwarfs.minty.minty.minutes.entity.MinutesStatus;
+import sevendwarfs.minty.minty.minutes.exception.MinutesContentException;
+import sevendwarfs.minty.minty.minutes.exception.MinutesNotFoundException;
 import sevendwarfs.minty.minty.minutes.integration.MinutesAiClient;
 import sevendwarfs.minty.minty.minutes.repository.MinutesRepository;
+import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -33,9 +36,10 @@ public class MinutesService {
     @Transactional(readOnly = true)
     public MinutesResponse findMinutes(long meetingId) {
         Minutes minutes = getMinutes(meetingId);
-        String rawContent = minutes.getContent();
-        JsonNode content = rawContent == null ? null : jsonMapper.readTree(rawContent);
-        return MinutesResponse.of(content);
+        if (minutes.getStatus() != MinutesStatus.COMPLETED) {
+            return MinutesResponse.of(minutes.getStatus(), null);
+        }
+        return MinutesResponse.of(MinutesStatus.COMPLETED, readCompletedContent(minutes));
     }
 
     public MinutesResponse generate(long meetingId) {
@@ -68,7 +72,7 @@ public class MinutesService {
             minutes.failGeneration(LocalDateTime.now());
         }
         minutesRepository.save(minutes);
-        return MinutesResponse.of(result);
+        return MinutesResponse.of(minutes.getStatus(), result);
     }
 
     // TODO(#72): AI가 돌려준 항목 JSON이 MinutesForm.JSON_SCHEMA와 항목별 계약을 지키는지 검증합니다.
@@ -89,8 +93,26 @@ public class MinutesService {
         return String.join("\n", contents);
     }
 
+    // COMPLETED는 본문이 반드시 있어야 하므로, 비어 있거나 깨진 본문은 성공 응답으로 감추지 않고 서버 오류로 알립니다.
+    private JsonNode readCompletedContent(Minutes minutes) {
+        String rawContent = minutes.getContent();
+        if (rawContent == null || rawContent.isBlank()) {
+            throw new MinutesContentException("완료된 회의록의 본문이 없습니다. minutesId=" + minutes.getId());
+        }
+        JsonNode content;
+        try {
+            content = jsonMapper.readTree(rawContent);
+        } catch (JacksonException e) {
+            throw new MinutesContentException("완료된 회의록의 본문이 올바른 JSON이 아닙니다. minutesId=" + minutes.getId(), e);
+        }
+        if (content == null || content.isNull()) {
+            throw new MinutesContentException("완료된 회의록의 본문이 JSON null입니다. minutesId=" + minutes.getId());
+        }
+        return content;
+    }
+
     private Minutes getMinutes(long meetingId) {
         return minutesRepository.findByMeetingId(meetingId)
-                .orElseThrow(() -> new IllegalArgumentException("회의록을 찾을 수 없습니다. meetingId=" + meetingId));
+                .orElseThrow(() -> new MinutesNotFoundException(meetingId));
     }
 }
