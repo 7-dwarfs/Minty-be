@@ -23,22 +23,17 @@ import sevendwarfs.minty.minty.minutes.entity.Minutes;
 import sevendwarfs.minty.minty.minutes.entity.MinutesStatus;
 import sevendwarfs.minty.minty.minutes.exception.MinutesErrorCode;
 import sevendwarfs.minty.minty.minutes.exception.MinutesException;
-import sevendwarfs.minty.minty.minutes.repository.MeetingMinutesSegmentRepository;
 import sevendwarfs.minty.minty.minutes.repository.MeetingMinutesTranscriptRepository;
 import sevendwarfs.minty.minty.minutes.repository.MinutesRepository;
 import sevendwarfs.minty.minty.minutes.service.MinutesAccessService.AccessibleMeeting;
 import sevendwarfs.minty.minty.recording.entity.Recording;
 import sevendwarfs.minty.minty.recording.entity.Transcript;
-import sevendwarfs.minty.minty.recording.entity.TranscriptSegment;
 import sevendwarfs.minty.minty.recording.entity.TranscriptStatus;
 import tools.jackson.databind.json.JsonMapper;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.BDDMockito.given;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static sevendwarfs.minty.minty.minutes.support.MeetingMinutesFixtures.START_AT;
 import static sevendwarfs.minty.minty.minutes.support.MeetingMinutesFixtures.meeting;
@@ -47,7 +42,6 @@ import static sevendwarfs.minty.minty.minutes.support.MeetingMinutesFixtures.min
 import static sevendwarfs.minty.minty.minutes.support.MeetingMinutesFixtures.minutesDocument;
 import static sevendwarfs.minty.minty.minutes.support.MeetingMinutesFixtures.participant;
 import static sevendwarfs.minty.minty.minutes.support.MeetingMinutesFixtures.recording;
-import static sevendwarfs.minty.minty.minutes.support.MeetingMinutesFixtures.segment;
 import static sevendwarfs.minty.minty.minutes.support.MeetingMinutesFixtures.transcript;
 import static sevendwarfs.minty.minty.minutes.support.MeetingMinutesFixtures.withId;
 
@@ -61,9 +55,6 @@ class MeetingMinutesServiceTest {
     private MeetingMinutesTranscriptRepository transcriptRepository;
 
     @Mock
-    private MeetingMinutesSegmentRepository transcriptSegmentRepository;
-
-    @Mock
     private MinutesRepository minutesRepository;
 
     private MeetingMinutesService meetingMinutesService;
@@ -74,24 +65,21 @@ class MeetingMinutesServiceTest {
     @BeforeEach
     void setUp() {
         meetingMinutesService = new MeetingMinutesService(minutesAccessService, transcriptRepository,
-                transcriptSegmentRepository, minutesRepository, JsonMapper.builder().build());
+                minutesRepository, JsonMapper.builder().build());
         Member member = withId(member("host", "홍길동", null, MemberStatus.ACTIVE), 1L);
         meeting = withId(meeting(member, null, MeetingStatus.ENDED), 10L);
         host = withId(participant(meeting, member, ParticipantRole.HOST, InviteStatus.ACCEPTED), 100L);
     }
 
     @Test
-    @DisplayName("호스트가 회의 정보와 발화와 회의록을 조회한다")
+    @DisplayName("호스트가 회의 정보와 회의 전문과 회의록을 조회한다")
     void findMeetingMinutes_success() {
         // given
         givenAccess(List.of(host));
         Recording recording = withId(recording(meeting, "recording/test.wav"), 20L);
-        Transcript transcript = withId(transcript(recording, TranscriptStatus.DONE), 30L);
-        TranscriptSegment segment = withId(
-                segment(transcript, 0, 1000, "진행 상황 공유"), 40L);
+        Transcript transcript = withId(transcript(recording, TranscriptStatus.DONE, "진행 상황 공유"), 30L);
         Minutes saved = withId(minutes(meeting, MinutesStatus.COMPLETED, minutesDocument(), host), 50L);
         given(transcriptRepository.findAllWithRecordingByMeetingId(10L)).willReturn(List.of(transcript));
-        given(transcriptSegmentRepository.findAllByTranscriptIds(List.of(30L))).willReturn(List.of(segment));
         given(minutesRepository.findByMeetingId(10L)).willReturn(Optional.of(saved));
 
         // when
@@ -106,13 +94,7 @@ class MeetingMinutesServiceTest {
         assertThat(response.getMeeting().getHost().getName()).isEqualTo("홍길동");
         assertThat(response.getMeeting().getParticipants()).hasSize(1);
         assertThat(response.getTranscript().getStatus()).isEqualTo("DONE");
-        assertThat(response.getTranscript().getSegments()).singleElement().satisfies(result -> {
-            assertThat(result.getSegmentId()).isEqualTo(40L);
-            assertThat(result.getRecordingId()).isEqualTo(20L);
-            assertThat(result.getStartMs()).isZero();
-            assertThat(result.getEndMs()).isEqualTo(1000);
-            assertThat(result.getContent()).isEqualTo("진행 상황 공유");
-        });
+        assertThat(response.getTranscript().getContent()).isEqualTo("진행 상황 공유");
         assertThat(response.getMinutes().getContent().isObject()).isTrue();
         assertThat(response.getMinutes().getContent().path("type").asString()).isEqualTo("doc");
         assertThat(response.getMinutes().getContent())
@@ -136,7 +118,7 @@ class MeetingMinutesServiceTest {
         assertThatThrownBy(() -> meetingMinutesService.findMeetingMinutes(10L, 1L))
                 .isInstanceOfSatisfying(MinutesException.class,
                         exception -> assertThat(exception.getErrorCode()).isEqualTo(code));
-        verifyNoInteractions(transcriptRepository, transcriptSegmentRepository, minutesRepository);
+        verifyNoInteractions(transcriptRepository, minutesRepository);
     }
 
     @ParameterizedTest
@@ -175,23 +157,41 @@ class MeetingMinutesServiceTest {
 
         // then
         assertThat(response.getTranscript().getStatus()).isNull();
-        assertThat(response.getTranscript().getSegments()).isNull();
+        assertThat(response.getTranscript().getContent()).isNull();
         assertThat(response.getMinutes().getStatus()).isNull();
         assertThat(response.getMinutes().getContent()).isNull();
         assertThat(response.getViewer().isCanEdit()).isFalse();
-        verifyNoInteractions(transcriptSegmentRepository);
     }
 
     @ParameterizedTest
     @EnumSource(value = TranscriptStatus.class, names = {"PROCESSING", "FAILED"})
-    @DisplayName("여러 녹음 중 완료되지 않은 회의 내용이 있으면 발화를 반환하지 않는다")
+    @DisplayName("단일 녹음의 회의 내용이 완료되지 않았으면 전문을 반환하지 않는다")
+    void findMeetingMinutes_singleTranscriptNotDone(TranscriptStatus status) {
+        // given
+        givenAccess(List.of(host));
+        Recording recording = withId(recording(meeting, "recording/test.wav"), 20L);
+        given(transcriptRepository.findAllWithRecordingByMeetingId(10L)).willReturn(List.of(
+                withId(transcript(recording, status, "변환 중 저장된 전문"), 30L)));
+        given(minutesRepository.findByMeetingId(10L)).willReturn(Optional.empty());
+
+        // when
+        MeetingMinutesResponseDTO response = meetingMinutesService.findMeetingMinutes(10L, 1L);
+
+        // then
+        assertThat(response.getTranscript().getStatus()).isEqualTo(status.name());
+        assertThat(response.getTranscript().getContent()).isNull();
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = TranscriptStatus.class, names = {"PROCESSING", "FAILED"})
+    @DisplayName("여러 녹음 중 완료되지 않은 회의 내용이 있으면 완료된 전문도 반환하지 않는다")
     void findMeetingMinutes_transcriptNotDone(TranscriptStatus status) {
         // given
         givenAccess(List.of(host));
         Recording first = withId(recording(meeting, "recording/first.wav"), 20L);
         Recording second = withId(recording(meeting, "recording/second.wav"), 21L);
         given(transcriptRepository.findAllWithRecordingByMeetingId(10L)).willReturn(List.of(
-                withId(transcript(first, TranscriptStatus.DONE), 30L),
+                withId(transcript(first, TranscriptStatus.DONE, "첫 녹음 전문"), 30L),
                 withId(transcript(second, status), 31L)));
         given(minutesRepository.findByMeetingId(10L)).willReturn(Optional.empty());
 
@@ -200,8 +200,68 @@ class MeetingMinutesServiceTest {
 
         // then
         assertThat(response.getTranscript().getStatus()).isEqualTo(status.name());
-        assertThat(response.getTranscript().getSegments()).isNull();
-        verify(transcriptSegmentRepository, never()).findAllByTranscriptIds(anyList());
+        assertThat(response.getTranscript().getContent()).isNull();
+    }
+
+    @Test
+    @DisplayName("임시안: 여러 녹음의 전문은 조회 순서대로 빠짐없이 개행으로 잇는다")
+    void findMeetingMinutes_joinTranscriptContents() {
+        // given
+        givenAccess(List.of(host));
+        Recording first = withId(recording(meeting, "recording/first.wav"), 20L);
+        Recording second = withId(recording(meeting, "recording/second.wav"), 21L);
+        Recording third = withId(recording(meeting, "recording/third.wav"), 22L);
+        given(transcriptRepository.findAllWithRecordingByMeetingId(10L)).willReturn(List.of(
+                withId(transcript(first, TranscriptStatus.DONE, "첫 녹음 전문"), 32L),
+                withId(transcript(second, TranscriptStatus.DONE, "두 번째 녹음 전문"), 30L),
+                withId(transcript(third, TranscriptStatus.DONE, "세 번째 녹음 전문"), 31L)));
+        given(minutesRepository.findByMeetingId(10L)).willReturn(Optional.empty());
+
+        // when
+        MeetingMinutesResponseDTO response = meetingMinutesService.findMeetingMinutes(10L, 1L);
+
+        // then
+        assertThat(response.getTranscript().getStatus()).isEqualTo("DONE");
+        assertThat(response.getTranscript().getContent())
+                .isEqualTo("첫 녹음 전문\n두 번째 녹음 전문\n세 번째 녹음 전문");
+    }
+
+    @Test
+    @DisplayName("임시안: 완료됐지만 전문이 없는 행은 건너뛴다")
+    void findMeetingMinutes_skipMissingTranscriptContent() {
+        // given
+        givenAccess(List.of(host));
+        Recording first = withId(recording(meeting, "recording/first.wav"), 20L);
+        Recording second = withId(recording(meeting, "recording/second.wav"), 21L);
+        given(transcriptRepository.findAllWithRecordingByMeetingId(10L)).willReturn(List.of(
+                withId(transcript(first, TranscriptStatus.DONE), 30L),
+                withId(transcript(second, TranscriptStatus.DONE, "두 번째 녹음 전문"), 31L)));
+        given(minutesRepository.findByMeetingId(10L)).willReturn(Optional.empty());
+
+        // when
+        MeetingMinutesResponseDTO response = meetingMinutesService.findMeetingMinutes(10L, 1L);
+
+        // then
+        assertThat(response.getTranscript().getStatus()).isEqualTo("DONE");
+        assertThat(response.getTranscript().getContent()).isEqualTo("두 번째 녹음 전문");
+    }
+
+    @Test
+    @DisplayName("완료됐지만 저장된 전문이 없으면 전문은 null이다")
+    void findMeetingMinutes_doneWithoutContent() {
+        // given
+        givenAccess(List.of(host));
+        Recording recording = withId(recording(meeting, "recording/test.wav"), 20L);
+        given(transcriptRepository.findAllWithRecordingByMeetingId(10L)).willReturn(List.of(
+                withId(transcript(recording, TranscriptStatus.DONE), 30L)));
+        given(minutesRepository.findByMeetingId(10L)).willReturn(Optional.empty());
+
+        // when
+        MeetingMinutesResponseDTO response = meetingMinutesService.findMeetingMinutes(10L, 1L);
+
+        // then
+        assertThat(response.getTranscript().getStatus()).isEqualTo("DONE");
+        assertThat(response.getTranscript().getContent()).isNull();
     }
 
     @Test
@@ -221,7 +281,7 @@ class MeetingMinutesServiceTest {
 
         // then
         assertThat(response.getTranscript().getStatus()).isEqualTo("PROCESSING");
-        assertThat(response.getTranscript().getSegments()).isNull();
+        assertThat(response.getTranscript().getContent()).isNull();
     }
 
     @Test

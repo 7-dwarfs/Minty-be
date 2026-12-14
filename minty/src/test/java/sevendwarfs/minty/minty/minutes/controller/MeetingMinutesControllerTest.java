@@ -5,6 +5,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -23,6 +25,8 @@ import sevendwarfs.minty.minty.minutes.exception.MinutesException;
 import sevendwarfs.minty.minty.minutes.service.MeetingMinutesService;
 import tools.jackson.databind.json.JsonMapper;
 
+import static org.hamcrest.Matchers.equalTo;
+import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -51,8 +55,9 @@ class MeetingMinutesControllerTest {
         MinutesDTO minutes = new MinutesDTO(MinutesStatus.COMPLETED,
                 JsonMapper.builder().build().readTree(minutesDocument()),
                 3, host, START_AT.plusHours(1));
-        MeetingMinutesResponseDTO response = new MeetingMinutesResponseDTO(
-                meeting, new TranscriptDTO(null, null), minutes, new ViewerDTO(100L, "홍길동", true));
+        MeetingMinutesResponseDTO response = new MeetingMinutesResponseDTO(meeting,
+                new TranscriptDTO("DONE", "첫 녹음 전문\n두 번째 녹음 전문"), minutes,
+                new ViewerDTO(100L, "홍길동", true));
         given(meetingMinutesService.findMeetingMinutes(10L, 1L)).willReturn(response);
 
         // when & then
@@ -63,6 +68,9 @@ class MeetingMinutesControllerTest {
                 .andExpect(jsonPath("$.data.meeting.startAt").isString())
                 .andExpect(jsonPath("$.data.meeting.startAt").value("2026-12-15T14:00:00"))
                 .andExpect(jsonPath("$.data.meeting.participants[0].role").value("HOST"))
+                .andExpect(jsonPath("$.data.transcript.status").value("DONE"))
+                .andExpect(jsonPath("$.data.transcript.content").value("첫 녹음 전문\n두 번째 녹음 전문"))
+                .andExpect(jsonPath("$.data.transcript.segments").doesNotExist())
                 .andExpect(jsonPath("$.data.minutes.version").isNumber())
                 .andExpect(jsonPath("$.data.minutes.version").value(3))
                 .andExpect(jsonPath("$.data.minutes.content").isMap())
@@ -73,6 +81,27 @@ class MeetingMinutesControllerTest {
                 .andExpect(jsonPath("$.data.viewer.participantId").value(100))
                 .andExpect(jsonPath("$.data.viewer.name").value("홍길동"))
                 .andExpect(jsonPath("$.data.viewer.canEdit").value(true));
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"PROCESSING", "FAILED"})
+    @DisplayName("회의 내용이 없거나 완료되지 않았으면 전문 필드를 null로 반환한다")
+    void findMeetingMinutes_transcriptWithoutContent(String transcriptStatus) throws Exception {
+        // given
+        MeetingDTO meeting = new MeetingDTO(10L, "주간 회의", "ENDED",
+                START_AT, START_AT.plusHours(1), null, null, null, null, List.of());
+        MeetingMinutesResponseDTO response = new MeetingMinutesResponseDTO(meeting,
+                new TranscriptDTO(transcriptStatus, null), new MinutesDTO(null, null, null, null, null),
+                new ViewerDTO(100L, "홍길동", false));
+        given(meetingMinutesService.findMeetingMinutes(10L, 1L)).willReturn(response);
+
+        // when & then
+        mockMvc.perform(get("/api/meetings/10/minutes").header("X-Member-Id", 1L))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.transcript.status").value(equalTo(transcriptStatus)))
+                .andExpect(jsonPath("$.data.transcript.content").value(nullValue()))
+                .andExpect(jsonPath("$.data.transcript.segments").doesNotExist());
     }
 
     @ParameterizedTest

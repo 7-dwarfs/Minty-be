@@ -2,6 +2,7 @@ package sevendwarfs.minty.minty.minutes.service;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -12,7 +13,6 @@ import sevendwarfs.minty.minty.minutes.dto.MeetingMinutesResponseDTO.MeetingDTO;
 import sevendwarfs.minty.minty.minutes.dto.MeetingMinutesResponseDTO.MinutesDTO;
 import sevendwarfs.minty.minty.minutes.dto.MeetingMinutesResponseDTO.ParticipantDTO;
 import sevendwarfs.minty.minty.minutes.dto.MeetingMinutesResponseDTO.ParticipantNameDTO;
-import sevendwarfs.minty.minty.minutes.dto.MeetingMinutesResponseDTO.SegmentDTO;
 import sevendwarfs.minty.minty.minutes.dto.MeetingMinutesResponseDTO.TranscriptDTO;
 import sevendwarfs.minty.minty.minutes.dto.MeetingMinutesResponseDTO.ViewerDTO;
 import sevendwarfs.minty.minty.meeting.entity.Meeting;
@@ -21,7 +21,6 @@ import sevendwarfs.minty.minty.meeting.entity.ParticipantRole;
 import sevendwarfs.minty.minty.member.entity.Member;
 import sevendwarfs.minty.minty.minutes.entity.Minutes;
 import sevendwarfs.minty.minty.minutes.entity.MinutesStatus;
-import sevendwarfs.minty.minty.minutes.repository.MeetingMinutesSegmentRepository;
 import sevendwarfs.minty.minty.minutes.repository.MeetingMinutesTranscriptRepository;
 import sevendwarfs.minty.minty.minutes.repository.MinutesRepository;
 import sevendwarfs.minty.minty.recording.entity.Transcript;
@@ -37,10 +36,10 @@ public class MeetingMinutesService {
 
     private static final String WITHDRAWN_NAME = "탈퇴한 회원";
     private static final String UNKNOWN_NAME = "이름 없음";
+    private static final String TRANSCRIPT_SEPARATOR = "\n";
 
     private final MinutesAccessService minutesAccessService;
     private final MeetingMinutesTranscriptRepository transcriptRepository;
-    private final MeetingMinutesSegmentRepository segmentRepository;
     private final MinutesRepository minutesRepository;
     private final ObjectMapper objectMapper;
 
@@ -87,12 +86,16 @@ public class MeetingMinutesService {
         if (status != TranscriptStatus.DONE) {
             return new TranscriptDTO(status.name(), null);
         }
-        List<SegmentDTO> segments = segmentRepository.findAllByTranscriptIds(
-                        transcripts.stream().map(Transcript::getId).toList()).stream()
-                .map(s -> new SegmentDTO(s.getId(), s.getTranscript().getRecording().getId(),
-                        s.getStartMs(), s.getEndMs(), s.getContent()))
+        return new TranscriptDTO(status.name(), joinContents(transcripts));
+    }
+
+    // 임시안: 복수 녹음의 전문은 녹음 ID 순서대로 개행으로 잇고, 전문이 없는 행은 건너뛴다.
+    private String joinContents(List<Transcript> transcripts) {
+        List<String> contents = transcripts.stream()
+                .map(Transcript::getContent)
+                .filter(Objects::nonNull)
                 .toList();
-        return new TranscriptDTO(status.name(), segments);
+        return contents.isEmpty() ? null : String.join(TRANSCRIPT_SEPARATOR, contents);
     }
 
     private TranscriptStatus aggregateStatus(List<Transcript> transcripts) {

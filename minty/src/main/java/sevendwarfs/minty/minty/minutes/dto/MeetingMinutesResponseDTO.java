@@ -55,17 +55,6 @@ public class MeetingMinutesResponseDTO {
     public static class TranscriptDTO {
 
         private final String status;
-        private final List<SegmentDTO> segments;
-    }
-
-    @Getter
-    @AllArgsConstructor
-    public static class SegmentDTO {
-
-        private final Long segmentId;
-        private final Long recordingId;
-        private final Integer startMs;
-        private final Integer endMs;
         private final String content;
     }
 

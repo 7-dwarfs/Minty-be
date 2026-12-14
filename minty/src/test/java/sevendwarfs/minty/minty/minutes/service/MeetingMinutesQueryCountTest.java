@@ -24,7 +24,6 @@ import sevendwarfs.minty.minty.member.entity.Organization;
 import sevendwarfs.minty.minty.minutes.dto.MeetingMinutesResponseDTO;
 import sevendwarfs.minty.minty.minutes.entity.MinutesStatus;
 import sevendwarfs.minty.minty.recording.entity.Recording;
-import sevendwarfs.minty.minty.recording.entity.Transcript;
 import sevendwarfs.minty.minty.recording.entity.TranscriptStatus;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -36,7 +35,6 @@ import static sevendwarfs.minty.minty.minutes.support.MeetingMinutesFixtures.org
 import static sevendwarfs.minty.minty.minutes.support.MeetingMinutesFixtures.participant;
 import static sevendwarfs.minty.minty.minutes.support.MeetingMinutesFixtures.recording;
 import static sevendwarfs.minty.minty.minutes.support.MeetingMinutesFixtures.room;
-import static sevendwarfs.minty.minty.minutes.support.MeetingMinutesFixtures.segment;
 import static sevendwarfs.minty.minty.minutes.support.MeetingMinutesFixtures.transcript;
 
 @SpringBootTest(properties = "spring.jpa.properties.hibernate.generate_statistics=true")
@@ -54,7 +52,7 @@ class MeetingMinutesQueryCountTest {
     private MeetingMinutesService meetingMinutesService;
 
     @Test
-    @DisplayName("참여자와 발화가 2개에서 6개로 늘어도 SQL은 5번이다")
+    @DisplayName("참여자와 녹음이 2개에서 6개로 늘어도 완료 조회 SQL은 4번이다")
     void findMeetingMinutes_constantQueryCount() {
         // given
         Fixture small = createFixture(2, "small");
@@ -75,7 +73,7 @@ class MeetingMinutesQueryCountTest {
         long largeCount = statistics.getPrepareStatementCount();
 
         // then
-        assertThat(smallCount).isEqualTo(5L);
+        assertThat(smallCount).isEqualTo(4L);
         assertThat(largeCount).isEqualTo(smallCount);
         assertMinutesView(smallResponse, small);
         assertMinutesView(largeResponse, large);
@@ -96,18 +94,19 @@ class MeetingMinutesQueryCountTest {
             participants.add(persist(
                     participant(meeting, attendee, ParticipantRole.ATTENDEE, InviteStatus.ACCEPTED)));
         }
-        List<Long> recordingIds = new ArrayList<>();
-        for (int recordingIndex = 0; recordingIndex < 2; recordingIndex++) {
-            Recording recording = persist(recording(meeting, "recording/" + code + recordingIndex + ".wav"));
-            recordingIds.add(recording.getId());
-            Transcript transcript = persist(transcript(recording, TranscriptStatus.DONE));
-            for (int index = count - 1; index >= 0; index--) {
-                persist(segment(transcript, index * 1000, (index + 1) * 1000, "진행 상황 공유"));
-            }
+        List<Recording> recordings = new ArrayList<>();
+        List<String> expectedContents = new ArrayList<>();
+        for (int index = 0; index < count; index++) {
+            recordings.add(persist(recording(meeting, "recording/" + code + index + ".wav")));
+            expectedContents.add(code + " 녹음 " + index + " 전문");
+        }
+        // 전사를 녹음의 역순으로 저장해 전사 ID가 아니라 녹음 ID 순서로 잇는지 확인한다.
+        for (int index = count - 1; index >= 0; index--) {
+            persist(transcript(recordings.get(index), TranscriptStatus.DONE, expectedContents.get(index)));
         }
         persist(minutes(meeting, MinutesStatus.COMPLETED, minutesDocument(),
                 participants.get(count - 1)));
-        return new Fixture(meeting.getId(), hostMember.getId(), count, recordingIds);
+        return new Fixture(meeting.getId(), hostMember.getId(), count, String.join("\n", expectedContents));
     }
 
     private void assertMinutesView(MeetingMinutesResponseDTO response, Fixture fixture) {
@@ -115,18 +114,7 @@ class MeetingMinutesQueryCountTest {
         assertThat(response.getMeeting().getLocation()).isNull();
         assertThat(response.getMeeting().getParticipants()).hasSize(fixture.count());
         assertThat(response.getTranscript().getStatus()).isEqualTo("DONE");
-        assertThat(response.getTranscript().getSegments()).hasSize(fixture.count() * 2);
-        List<Integer> expectedOrder = new ArrayList<>();
-        for (Long recordingId : fixture.recordingIds()) {
-            for (int index = 0; index < fixture.count(); index++) {
-                int position = expectedOrder.size();
-                assertThat(response.getTranscript().getSegments().get(position).getRecordingId())
-                        .isEqualTo(recordingId);
-                expectedOrder.add(index * 1000);
-            }
-        }
-        assertThat(response.getTranscript().getSegments()).extracting(segment -> segment.getStartMs())
-                .containsExactlyElementsOf(expectedOrder);
+        assertThat(response.getTranscript().getContent()).isEqualTo(fixture.transcriptContent());
         assertThat(response.getMinutes().getContent().isObject()).isTrue();
         assertThat(response.getMinutes().getContent().path("type").asString()).isEqualTo("doc");
         assertThat(response.getMinutes().getLastEditor().getName()).isEqualTo("김철수");
@@ -141,6 +129,6 @@ class MeetingMinutesQueryCountTest {
         return entity;
     }
 
-    private record Fixture(Long meetingId, Long hostId, int count, List<Long> recordingIds) {
+    private record Fixture(Long meetingId, Long hostId, int count, String transcriptContent) {
     }
 }

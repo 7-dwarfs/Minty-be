@@ -16,7 +16,6 @@ import sevendwarfs.minty.minty.minutes.entity.Minutes;
 import sevendwarfs.minty.minty.minutes.entity.MinutesStatus;
 import sevendwarfs.minty.minty.recording.entity.Recording;
 import sevendwarfs.minty.minty.recording.entity.Transcript;
-import sevendwarfs.minty.minty.recording.entity.TranscriptSegment;
 import sevendwarfs.minty.minty.recording.entity.TranscriptStatus;
 
 /**
@@ -69,12 +68,12 @@ public final class MeetingMinutesFixtures {
     }
 
     public static Transcript transcript(Recording recording, TranscriptStatus status) {
-        return with(Transcript.builder().recording(recording).build(), "status", status);
+        return transcript(recording, status, null);
     }
 
-    public static TranscriptSegment segment(Transcript transcript, int startMs, int endMs, String content) {
-        return TranscriptSegment.builder().transcript(transcript).startMs(startMs).endMs(endMs)
-                .content(content).build();
+    public static Transcript transcript(Recording recording, TranscriptStatus status, String content) {
+        Transcript transcript = with(Transcript.builder().recording(recording).build(), "status", status);
+        return with(transcript, "content", content);
     }
 
     public static Minutes minutes(Meeting meeting, MinutesStatus status, String content, MeetingParticipant editor) {
