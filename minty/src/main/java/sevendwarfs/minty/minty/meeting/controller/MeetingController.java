@@ -6,6 +6,7 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -46,5 +47,12 @@ public class MeetingController {
         @Valid @RequestBody MeetingUpdateRequestDTO request) {
         MeetingResponseDTO response = meetingService.updateMeeting(meetingId, request);
         return ResponseEntity.ok(ApiResponse.of(HttpStatus.OK, response, ResponseMessage.SUCCESS));
+    }
+
+    @Operation(summary = "회의 취소")
+    @DeleteMapping("/{meetingId}")
+    public ResponseEntity<Void> cancelMeeting(@PathVariable Long meetingId) {
+        meetingService.cancelMeeting(meetingId);
+        return ResponseEntity.noContent().build();
     }
 }

@@ -105,6 +105,16 @@ public class MeetingService {
         return MeetingResponseDTO.from(meeting);
     }
 
+    // 회의를 취소한다. 행은 지우지 않고 상태만 CANCELED로 바꾼다.
+    @Transactional
+    public void cancelMeeting(Long meetingId) {
+        Meeting meeting = getMeeting(meetingId);
+        // TODO(#42): 주최자만 취소할 수 있게 권한 확인
+        checkChangeable(meeting);
+
+        meeting.cancel();
+    }
+
     private Meeting getMeeting(Long meetingId) {
         return meetingRepository.findById(meetingId)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "회의를 찾을 수 없습니다."));
@@ -115,7 +125,7 @@ public class MeetingService {
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "회의실을 찾을 수 없습니다."));
     }
 
-    // 끝났거나 취소된 회의는 수정할 수 없다
+    // 끝났거나 취소된 회의는 수정·취소할 수 없다
     private void checkChangeable(Meeting meeting) {
         if (meeting.getStatus() == MeetingStatus.ENDED) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "이미 끝난 회의입니다.");
