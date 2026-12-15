@@ -1,5 +1,6 @@
 package sevendwarfs.minty.minty.meeting.dto;
 
+import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
@@ -17,6 +18,8 @@ import lombok.Setter;
 @Setter
 @NoArgsConstructor
 public class MeetingCreateRequestDTO {
+
+    static final int MAX_PARTICIPANTS = 10;
 
     // 내부 회의일 때 고른 사내 회의실 ID
     private Long meetingRoomId;
@@ -41,6 +44,7 @@ public class MeetingCreateRequestDTO {
     // 호스트를 포함한 최대 인원
     @NotNull
     @Positive
+    @Max(value = MAX_PARTICIPANTS, message = "최대 참여 인원은 주최자를 포함해 {value}명까지 설정할 수 있습니다.")
     private Integer maxParticipants;
 
     private String agenda;
