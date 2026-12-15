@@ -22,7 +22,7 @@ import org.hibernate.annotations.UpdateTimestamp;
 
 /**
  * 녹음 하나를 텍스트로 바꾼(STT) 결과입니다. transcripts 테이블.
- * 녹음 하나에 하나만 있고, 변환이 끝나면(COMPLETED) 회의 전문을 content에 한 덩어리로 저장합니다.
+ * 녹음 하나에 하나만 있고, 변환이 끝나면(DONE) 회의 전문을 content에 한 덩어리로 저장합니다.
  * - sttJobId는 STT 워커가 돌려준 작업 번호이며, 서버가 다시 켜져도 이 번호로 결과를 이어서 조회합니다.
  * - failedAt은 마지막으로 실패한 시각이며 FAILED일 때만 있습니다. retryCount는 다시 시도한 횟수입니다.
  * 상태 사이의 규칙은 DB CHECK 제약에 있습니다.
