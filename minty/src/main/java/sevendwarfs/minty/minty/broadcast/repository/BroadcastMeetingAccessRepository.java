@@ -10,6 +10,7 @@ import org.springframework.transaction.annotation.Transactional;
 import sevendwarfs.minty.minty.meeting.entity.InviteStatus;
 import sevendwarfs.minty.minty.meeting.entity.Meeting;
 import sevendwarfs.minty.minty.meeting.entity.MeetingParticipant;
+import sevendwarfs.minty.minty.meeting.entity.MeetingStatus;
 
 public interface BroadcastMeetingAccessRepository    extends JpaRepository<Meeting, Long> {
 
@@ -59,5 +60,23 @@ public interface BroadcastMeetingAccessRepository    extends JpaRepository<Meeti
     int recordBroadcastStartedAtIfAbsent(
         @Param("meetingId") Long meetingId,
         @Param("broadcastStartedAt") LocalDateTime broadcastStartedAt
+    );
+
+    // 회의가 종료된 시간을 등록한다
+    // 회의가 이미 종료되면 다시 기록하지 않는다
+    @Modifying
+    @Transactional
+    @Query("""
+        update Meeting m
+        set m.broadcastEndedAt = :broadcastEndedAt,
+            m.status = :status
+        where m.id = :meetingId
+          and m.broadcastStartedAt is not null
+          and m.broadcastEndedAt is null
+        """)
+    int recordBroadcastEndedAtIfAbsent(
+        @Param("meetingId") Long meetingId,
+        @Param("broadcastStartedAt") LocalDateTime broadcastEndedAt,
+        @Param("status") MeetingStatus status
     );
 }
