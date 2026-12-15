@@ -6,13 +6,13 @@ import sevendwarfs.minty.minty.member.entity.Member;
 
 @Getter
 @AllArgsConstructor
-public class MemberResponseDTO {
+public class MemberResponse {
 
     private final Long id;
     private final String name;
     private final boolean profileCompleted;
 
-    public static MemberResponseDTO from(Member member) {
-        return new MemberResponseDTO(member.getId(), member.getName(), member.isProfileCompleted());
+    public static MemberResponse from(Member member) {
+        return new MemberResponse(member.getId(), member.getName(), member.isProfileCompleted());
     }
 }

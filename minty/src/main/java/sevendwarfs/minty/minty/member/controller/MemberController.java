@@ -12,7 +12,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import sevendwarfs.minty.minty.common.dto.ApiResponse;
 import sevendwarfs.minty.minty.common.dto.ResponseMessage;
-import sevendwarfs.minty.minty.member.dto.MemberResponseDTO;
+import sevendwarfs.minty.minty.member.dto.MemberResponse;
 import sevendwarfs.minty.minty.member.service.MemberService;
 
 /**
@@ -28,9 +28,9 @@ public class MemberController {
 
     @Operation(summary = "내 정보 조회", description = "로그인한 회원의 ID, 이름, 프로필 생성 여부를 조회합니다.")
     @GetMapping("/me")
-    public ResponseEntity<ApiResponse<MemberResponseDTO>> findMe(
+    public ResponseEntity<ApiResponse<MemberResponse>> findMe(
             @Parameter(hidden = true) @AuthenticationPrincipal Long memberId) {
-        MemberResponseDTO response = memberService.findMe(memberId);
+        MemberResponse response = memberService.findMe(memberId);
         return ResponseEntity.ok(ApiResponse.of(HttpStatus.OK, response, ResponseMessage.SUCCESS));
     }
 }

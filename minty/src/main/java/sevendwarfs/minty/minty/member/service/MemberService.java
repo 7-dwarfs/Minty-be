@@ -4,7 +4,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import sevendwarfs.minty.minty.member.dto.MemberResponseDTO;
+import sevendwarfs.minty.minty.member.dto.MemberResponse;
 import sevendwarfs.minty.minty.member.entity.MemberStatus;
 import sevendwarfs.minty.minty.member.repository.MemberRepository;
 
@@ -18,10 +18,10 @@ public class MemberService {
 
     private final MemberRepository memberRepository;
 
-    public MemberResponseDTO findMe(Long memberId) {
+    public MemberResponse findMe(Long memberId) {
         return memberRepository.findById(memberId)
             .filter(member -> member.getStatus() == MemberStatus.ACTIVE && member.getWithdrawnAt() == null)
-            .map(MemberResponseDTO::from)
+            .map(MemberResponse::from)
             .orElseThrow(() -> new UsernameNotFoundException("활성 회원을 찾을 수 없습니다."));
     }
 }
