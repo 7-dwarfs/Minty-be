@@ -20,6 +20,9 @@ import sevendwarfs.minty.minty.meeting.repository.MeetingRepository;
 import sevendwarfs.minty.minty.meeting.repository.MeetingRoomRepository;
 import sevendwarfs.minty.minty.member.entity.Member;
 import sevendwarfs.minty.minty.member.repository.MemberRepository;
+import sevendwarfs.minty.minty.notification.dto.NotificationResponse;
+import sevendwarfs.minty.minty.notification.entity.NotificationType;
+import sevendwarfs.minty.minty.notification.service.NotificationService;
 
 /**
  * 회의 예약과 참석 권한, 상태 변경 등 핵심 회의 운영을 처리합니다.
@@ -33,6 +36,7 @@ public class MeetingService {
     private final MeetingRoomRepository meetingRoomRepository;
     private final MeetingParticipantRepository meetingParticipantRepository;
     private final MemberRepository memberRepository;
+    private final NotificationService notificationService;
     private final MeetingInvitationService meetingInvitationService;
 
     // 회의를 예약한다. 회의와 호스트·초대 참여자 행을 한 트랜잭션으로 저장한다.
@@ -135,6 +139,26 @@ public class MeetingService {
         }
         if (meeting.getStatus() == MeetingStatus.CANCELED) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "이미 취소된 회의입니다.");
+        }
+    }
+
+    /// 알림 보내는 메서드 (자기 자신==회의 생성자는 제외)
+    private void sendMeetingNotifications(List<MeetingParticipant> participants, Meeting meeting,
+            Member actor, NotificationType type, String message) {
+        if (participants == null || participants.isEmpty()) {
+            return;
+        }
+        for (MeetingParticipant participant : participants) {
+            Member receiver = participant.getMember();
+            if (receiver == null) {
+                continue;
+            }
+            if (actor != null && receiver.getId() != null && receiver.getId().equals(actor.getId())) {
+                continue;
+            }
+            NotificationResponse notification = notificationService.createNotification(
+                receiver, meeting, actor, type, message);
+            notificationService.sendNotification(receiver.getId(), notification);
         }
     }
 }
