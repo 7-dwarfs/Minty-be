@@ -15,9 +15,9 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import sevendwarfs.minty.minty.common.dto.ApiResponse;
 import sevendwarfs.minty.minty.common.dto.ResponseMessage;
-import sevendwarfs.minty.minty.meeting.dto.MeetingCreateRequestDTO;
-import sevendwarfs.minty.minty.meeting.dto.MeetingResponseDTO;
-import sevendwarfs.minty.minty.meeting.dto.MeetingUpdateRequestDTO;
+import sevendwarfs.minty.minty.meeting.dto.MeetingCreateRequest;
+import sevendwarfs.minty.minty.meeting.dto.MeetingResponse;
+import sevendwarfs.minty.minty.meeting.dto.MeetingUpdateRequest;
 import sevendwarfs.minty.minty.meeting.service.MeetingService;
 
 /**
@@ -33,19 +33,19 @@ public class MeetingController {
 
     @Operation(summary = "회의 예약")
     @PostMapping
-    public ResponseEntity<ApiResponse<MeetingResponseDTO>> createMeeting(
-        @Valid @RequestBody MeetingCreateRequestDTO request) {
-        MeetingResponseDTO response = meetingService.createMeeting(request);
+    public ResponseEntity<ApiResponse<MeetingResponse>> createMeeting(
+        @Valid @RequestBody MeetingCreateRequest request) {
+        MeetingResponse response = meetingService.createMeeting(request);
         return ResponseEntity.status(HttpStatus.CREATED)
             .body(ApiResponse.of(HttpStatus.CREATED, response, ResponseMessage.SUCCESS));
     }
 
     @Operation(summary = "회의 수정")
     @PatchMapping("/{meetingId}")
-    public ResponseEntity<ApiResponse<MeetingResponseDTO>> updateMeeting(
+    public ResponseEntity<ApiResponse<MeetingResponse>> updateMeeting(
         @PathVariable Long meetingId,
-        @Valid @RequestBody MeetingUpdateRequestDTO request) {
-        MeetingResponseDTO response = meetingService.updateMeeting(meetingId, request);
+        @Valid @RequestBody MeetingUpdateRequest request) {
+        MeetingResponse response = meetingService.updateMeeting(meetingId, request);
         return ResponseEntity.ok(ApiResponse.of(HttpStatus.OK, response, ResponseMessage.SUCCESS));
     }
 

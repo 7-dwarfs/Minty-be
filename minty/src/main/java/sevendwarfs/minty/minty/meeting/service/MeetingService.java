@@ -5,9 +5,9 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
-import sevendwarfs.minty.minty.meeting.dto.MeetingCreateRequestDTO;
-import sevendwarfs.minty.minty.meeting.dto.MeetingResponseDTO;
-import sevendwarfs.minty.minty.meeting.dto.MeetingUpdateRequestDTO;
+import sevendwarfs.minty.minty.meeting.dto.MeetingCreateRequest;
+import sevendwarfs.minty.minty.meeting.dto.MeetingResponse;
+import sevendwarfs.minty.minty.meeting.dto.MeetingUpdateRequest;
 import sevendwarfs.minty.minty.meeting.entity.InviteStatus;
 import sevendwarfs.minty.minty.meeting.entity.Meeting;
 import sevendwarfs.minty.minty.meeting.entity.MeetingParticipant;
@@ -38,7 +38,7 @@ public class MeetingService {
 
     // 회의를 예약한다. 회의와 호스트 참여자 행을 한 트랜잭션으로 저장한다.
     @Transactional
-    public MeetingResponseDTO createMeeting(MeetingCreateRequestDTO request) {
+    public MeetingResponse createMeeting(MeetingCreateRequest request) {
         // TODO(#33): 시간 순서, 회의실 시간 겹침, 수용 인원, 장소(회의실/외부 중 하나) 검증 추가
 
         // TODO(#42): 로그인한 회원을 호스트로 연결
@@ -74,13 +74,13 @@ public class MeetingService {
             .build();
         meetingParticipantRepository.save(hostParticipant);
 
-        return MeetingResponseDTO.from(meeting);
+        return MeetingResponse.from(meeting);
     }
 
     // 회의를 수정한다. 보내지 않은(null) 값은 바꾸지 않는다.
     // 조회한 엔티티의 값을 바꾸면 트랜잭션이 끝날 때 JPA가 UPDATE를 실행한다(변경 감지).
     @Transactional
-    public MeetingResponseDTO updateMeeting(Long meetingId, MeetingUpdateRequestDTO request) {
+    public MeetingResponse updateMeeting(Long meetingId, MeetingUpdateRequest request) {
         Meeting meeting = getMeeting(meetingId);
         // TODO(#42): 주최자나 참석자만 수정할 수 있게 권한 확인
         checkChangeable(meeting);
@@ -102,7 +102,7 @@ public class MeetingService {
             request.getEventColor()
         );
 
-        return MeetingResponseDTO.from(meeting);
+        return MeetingResponse.from(meeting);
     }
 
     // 회의를 취소한다. 행은 지우지 않고 상태만 CANCELED로 바꾼다.

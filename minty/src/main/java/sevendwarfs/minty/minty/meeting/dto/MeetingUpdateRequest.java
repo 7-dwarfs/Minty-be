@@ -16,7 +16,7 @@ import sevendwarfs.minty.minty.meeting.entity.EventColor;
 @Getter
 @Setter
 @NoArgsConstructor
-public class MeetingUpdateRequestDTO {
+public class MeetingUpdateRequest {
 
     // 장소를 사내 회의실로 바꿀 때 보낸다
     private Long meetingRoomId;

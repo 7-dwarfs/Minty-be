@@ -15,7 +15,7 @@ import lombok.Setter;
 @Getter
 @Setter
 @NoArgsConstructor
-public class MeetingCreateRequestDTO {
+public class MeetingCreateRequest {
     // 내부 회의일 때 고른 사내 회의실 ID
     private Long meetingRoomId;
 
