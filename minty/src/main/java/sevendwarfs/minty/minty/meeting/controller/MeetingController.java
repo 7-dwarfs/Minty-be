@@ -34,17 +34,17 @@ public class MeetingController {
     @Operation(summary = "회의 예약")
     @PostMapping
     public ResponseEntity<ApiResponse<MeetingResponseDTO>> createMeeting(
-            @Valid @RequestBody MeetingCreateRequestDTO request) {
+        @Valid @RequestBody MeetingCreateRequestDTO request) {
         MeetingResponseDTO response = meetingService.createMeeting(request);
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(ApiResponse.of(HttpStatus.CREATED, response, ResponseMessage.SUCCESS));
+            .body(ApiResponse.of(HttpStatus.CREATED, response, ResponseMessage.SUCCESS));
     }
 
     @Operation(summary = "회의 수정")
     @PatchMapping("/{meetingId}")
     public ResponseEntity<ApiResponse<MeetingResponseDTO>> updateMeeting(
-            @PathVariable Long meetingId,
-            @Valid @RequestBody MeetingUpdateRequestDTO request) {
+        @PathVariable Long meetingId,
+        @Valid @RequestBody MeetingUpdateRequestDTO request) {
         MeetingResponseDTO response = meetingService.updateMeeting(meetingId, request);
         return ResponseEntity.ok(ApiResponse.of(HttpStatus.OK, response, ResponseMessage.SUCCESS));
     }

@@ -4,11 +4,13 @@ import java.time.LocalDateTime;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import org.springframework.stereotype.Repository;
 import sevendwarfs.minty.minty.meeting.entity.Meeting;
 
 /**
- * 회의 데이터를 저장하고 조회합니다.
+ * 회의, 회의실과 참석자 데이터를 저장하고 조회합니다.
  */
+@Repository
 public interface MeetingRepository extends JpaRepository<Meeting, Long> {
 
     // 같은 회의실에 시간이 겹치는 회의가 있는지 확인한다.

@@ -3,14 +3,13 @@ package sevendwarfs.minty.minty.meeting.exception;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
-import sevendwarfs.minty.minty.common.exception.ErrorCode;
 
 /**
  * 회의 도메인의 에러 코드입니다.
  */
 @Getter
 @RequiredArgsConstructor
-public enum MeetingErrorCode implements ErrorCode {
+public enum MeetingErrorCode {
 
     MEETING_NOT_FOUND(HttpStatus.NOT_FOUND, "회의를 찾을 수 없습니다."),
     MEETING_ROOM_NOT_FOUND(HttpStatus.NOT_FOUND, "회의실을 찾을 수 없습니다."),

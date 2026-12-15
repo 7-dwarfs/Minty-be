@@ -1,5 +1,6 @@
 package sevendwarfs.minty.minty.meeting.dto;
 
+
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;

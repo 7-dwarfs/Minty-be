@@ -1,5 +1,4 @@
 package sevendwarfs.minty.minty.meeting.dto;
-
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -18,7 +17,6 @@ import lombok.Setter;
 @Setter
 @NoArgsConstructor
 public class MeetingCreateRequestDTO {
-
     static final int MAX_PARTICIPANTS = 10;
 
     // 내부 회의일 때 고른 사내 회의실 ID

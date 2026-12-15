@@ -8,6 +8,7 @@ import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.Index;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
@@ -16,24 +17,35 @@ import lombok.AccessLevel;
 import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
-import sevendwarfs.minty.minty.common.entity.BaseTimeEntity;
+import org.hibernate.annotations.CreationTimestamp;
+import org.hibernate.annotations.UpdateTimestamp;
+import sevendwarfs.minty.minty.member.entity.Member;
 
 /**
- * NoArgsConstructor : 매개변수가 없는 빈 생성자를 자동으로 만들어줌. _JPA가 조회할때 알아서 만듬
- * 참여자가 한 장소에 모이는 현장 회의입니다.
- * 내부 회의는 meetingRoom(사내 회의실)을, 외부 회의는 location(외부 장소)을 씁니다. 둘 중 하나만 넣습니다.
+ * 회의 예약입니다. meetings 테이블. 모든 회의는 참여자가 한 장소에 모이는 현장 회의입니다.
+ * - 장소는 사내 회의실(meetingRoom)과 외부 장소(location) 중 하나만 씁니다.
+ *   locationDetail(상세 안내)은 외부 장소일 때만 씁니다. (DB CHECK 제약)
+ * - maxParticipants는 호스트를 포함하고, 초대 대기·수락 인원을 셉니다.
+ * - eventColor는 캘린더 일정 색이며 예약할 때 GRAY입니다.
+ * - endAt은 startAt보다 뒤여야 합니다. (DB CHECK 제약)
  */
 @Entity
-@Table(name = "meetings")
+@Table(name = "meetings", indexes = {
+        @Index(name = "idx_meetings_room_start", columnList = "meeting_room_id, start_at"),
+        @Index(name = "idx_meetings_host_start", columnList = "host_id, start_at")
+})
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
-public class Meeting extends BaseTimeEntity {
+public class Meeting {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    // TODO(#42): 호스트 회원(host_id) 연관관계 추가
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "host_id", nullable = false)
+    private Member host;
+
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "meeting_room_id")
     private MeetingRoom meetingRoom;
@@ -52,7 +64,7 @@ public class Meeting extends BaseTimeEntity {
     private EventColor eventColor;
 
     @Column(nullable = false)
-    private int maxParticipants;
+    private Integer maxParticipants;
 
     @Column(nullable = false)
     private LocalDateTime startAt;
@@ -67,24 +79,35 @@ public class Meeting extends BaseTimeEntity {
     @Column(nullable = false, length = 20)
     private MeetingStatus status;
 
+    // 주최자가 처음 입장해 방송을 시작한 시각. 시작 전에는 null
+    private LocalDateTime broadcastStartedAt;
+
+    // 방송이 끝난 시각. 끝나기 전에는 null
+    private LocalDateTime broadcastEndedAt;
+
+    @CreationTimestamp
+    @Column(nullable = false, updatable = false)
+    private LocalDateTime createdAt;
+
+    @UpdateTimestamp
+    @Column(nullable = false)
+    private LocalDateTime updatedAt;
+
+    // 예약할 때 만든다. 일정 색은 GRAY, 상태는 SCHEDULED로 시작한다.
     @Builder
-    public Meeting(
-        MeetingRoom meetingRoom, String location,
-        String locationDetail,
-        String title, LocalDateTime startAt,
-        LocalDateTime endAt, int maxParticipants,
-        String agenda
-    ) {
+    private Meeting(Member host, MeetingRoom meetingRoom, String title, String location, String locationDetail,
+            Integer maxParticipants, LocalDateTime startAt, LocalDateTime endAt, String agenda) {
+        this.host = host;
         this.meetingRoom = meetingRoom;
+        this.title = title;
         this.location = location;
         this.locationDetail = locationDetail;
-        this.title = title;
+        this.eventColor = EventColor.GRAY;
+        this.maxParticipants = maxParticipants;
         this.startAt = startAt;
         this.endAt = endAt;
-        this.maxParticipants = maxParticipants;
         this.agenda = agenda;
-        this.eventColor = EventColor.GRAY;      // 예약하면 회색으로 시작한다
-        this.status = MeetingStatus.SCHEDULED;  // 예약하면 예정 상태로 시작한다
+        this.status = MeetingStatus.SCHEDULED;
     }
 
     // 내부 회의인지 확인한다 (회의실이 있으면 내부 회의)
@@ -93,11 +116,8 @@ public class Meeting extends BaseTimeEntity {
     }
 
     // 회의 정보를 고친다. null로 온 값은 바꾸지 않는다.
-    public void update(
-        String title, LocalDateTime startAt,
-        LocalDateTime endAt, Integer maxParticipants,
-        String agenda, EventColor eventColor
-    ) {
+    public void update(String title, LocalDateTime startAt, LocalDateTime endAt, Integer maxParticipants,
+            String agenda, EventColor eventColor) {
         if (title != null) {
             this.title = title;
         }

@@ -40,18 +40,18 @@ public class MeetingResponseDTO {
         }
 
         return new MeetingResponseDTO(
-                meeting.getId(),
-                meeting.getTitle(),
-                meetingRoomId,
-                meetingRoomName,
-                meeting.getLocation(),
-                meeting.getLocationDetail(),
-                meeting.getEventColor(),
-                meeting.getMaxParticipants(),
-                meeting.getStartAt(),
-                meeting.getEndAt(),
-                meeting.getAgenda(),
-                meeting.getStatus()
+            meeting.getId(),
+            meeting.getTitle(),
+            meetingRoomId,
+            meetingRoomName,
+            meeting.getLocation(),
+            meeting.getLocationDetail(),
+            meeting.getEventColor(),
+            meeting.getMaxParticipants(),
+            meeting.getStartAt(),
+            meeting.getEndAt(),
+            meeting.getAgenda(),
+            meeting.getStatus()
         );
     }
 }
