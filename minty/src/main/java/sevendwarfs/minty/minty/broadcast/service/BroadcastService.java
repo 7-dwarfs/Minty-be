@@ -5,7 +5,10 @@ import io.jsonwebtoken.ExpiredJwtException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import io.jsonwebtoken.JwtException;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 import sevendwarfs.minty.minty.broadcast.dto.BroadcastEndedResponse;
 import sevendwarfs.minty.minty.broadcast.dto.BroadcastErrorResponse;
 import sevendwarfs.minty.minty.broadcast.dto.BroadcastJoinRequest;
@@ -15,6 +18,7 @@ import sevendwarfs.minty.minty.broadcast.dto.BroadcastMediaStateRequestDTO;
 import sevendwarfs.minty.minty.broadcast.dto.BroadcastMediaStateResponseDTO;
 import sevendwarfs.minty.minty.broadcast.dto.BroadcastParticipantResponseDTO;
 import sevendwarfs.minty.minty.broadcast.dto.BroadcastParticipantsResponseDTO;
+import sevendwarfs.minty.minty.broadcast.dto.BroadcastRoomInfoResponseDTO;
 import sevendwarfs.minty.minty.broadcast.dto.PeerEventResponse;
 import sevendwarfs.minty.minty.broadcast.dto.SignalRequest;
 import sevendwarfs.minty.minty.broadcast.dto.SignalResponse;
@@ -37,6 +41,7 @@ import sevendwarfs.minty.minty.member.entity.MemberStatus;
 import sevendwarfs.minty.minty.member.repository.MemberRepository;
 
 import java.io.IOException;
+import java.time.LocalDateTime;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -120,6 +125,74 @@ public class BroadcastService {
         joinViewer(sender, requestId, request);
     }
     /*
+     * 실시간 회의실 입장 정보를 조회한다. 조회만 하며 방을 만들거나
+     * 시작 시각을 기록하지 않는다.
+     * 참석자가 아니면 403, 취소·종료된 회의와 주최자가 아직 시작하지
+     * 않은 회의의 시청자 조회는 409다.
+     */
+    @Transactional(readOnly = true)
+    public BroadcastRoomInfoResponseDTO findRoomInfo(Long meetingId, Long memberId) {
+        Meeting meeting = meetingAccessRepository
+            .findMeetingWithHost(meetingId)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+
+        BroadcastRole role = resolveRoomRole(meeting, meetingId, memberId);
+
+        if (meeting.getStatus() == MeetingStatus.ENDED
+            || meeting.getStatus() == MeetingStatus.CANCELED) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT);
+        }
+
+        if (role == BroadcastRole.VIEWER && meeting.getBroadcastStartedAt() == null) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT);
+        }
+
+        long attendeeCount = meetingAccessRepository
+            .countParticipantsByInviteStatus(meetingId, InviteStatus.ACCEPTED);
+
+        BroadcastRoomInfoResponseDTO.MediaState mediaState = roomManager.findRoom(meetingId)
+            .map(room -> {
+                BroadcastRoom.MediaState state = room.getMediaState();
+                return new BroadcastRoomInfoResponseDTO.MediaState(
+                    state.micEnabled(), state.screenEnabled());
+            })
+            .orElse(null);
+
+        return new BroadcastRoomInfoResponseDTO(
+            role,
+            meeting.getTitle(),
+            meeting.getHost().getName(),
+            attendeeCount,
+            meeting.getBroadcastStartedAt(),
+            LocalDateTime.now(),
+            mediaState
+        );
+    }
+
+    // JOIN 권한 검증과 같은 기준으로 역할을 정한다.
+    // 주최자는 회의 host 본인, 시청자는 초대 수락한 참석자만 허용한다.
+    private BroadcastRole resolveRoomRole(Meeting meeting, Long meetingId, Long memberId) {
+        if (meeting.getHost().getId().equals(memberId)) {
+            if (meeting.getHost().getStatus() != MemberStatus.ACTIVE) {
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+            }
+            return BroadcastRole.HOST;
+        }
+
+        MeetingParticipant participant = meetingAccessRepository
+            .findParticipant(meetingId, memberId)
+            .orElse(null);
+
+        if (participant == null
+            || participant.getInviteStatus() != InviteStatus.ACCEPTED
+            || participant.getMember().getStatus() != MemberStatus.ACTIVE) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        }
+
+        return BroadcastRole.VIEWER;
+    }
+
+    /*
     * 호스트 입장시 처리 메서드
     * */
     private void joinHost(ClientSession sender, String requestId , BroadcastJoinRequest request) throws IOException {
@@ -128,6 +201,9 @@ public class BroadcastService {
             sendError(sender, requestId, request.meetingId(), result.error());
             return;
         }
+        // 주최자의 최초 입장 시각을 회의 시작 시각으로 기록한다.
+        // 이미 기록된 회의는 쿼리 조건(broadcastStartedAt is null) 때문에 바뀌지 않는다.
+        meetingAccessRepository.recordBroadcastStartedAtIfAbsent(request.meetingId(), LocalDateTime.now());
         // 방송 송출 응답 DTO 구성 - 호스트
         BroadcastJoinResponse response = new BroadcastJoinResponse(request.meetingId(),sender.getPeerId(),sender.getPeerId(),BroadcastRole.HOST);
         send(sender, SignalMsgTypeForBroadcast.JOINED,requestId,response);
