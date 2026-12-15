@@ -102,7 +102,6 @@ public class MeetingMinutesService {
                 editor == null ? null : toParticipantNameDTO(editor), minutes.getUpdatedAt());
     }
 
-    // 완료된 회의록의 본문이 없거나 깨졌으면 성공 응답으로 감추지 않고 서버 오류로 알린다.
     private JsonNode readCompletedContent(Minutes minutes) {
         String rawContent = minutes.getContent();
         if (rawContent == null || rawContent.isBlank()) {
