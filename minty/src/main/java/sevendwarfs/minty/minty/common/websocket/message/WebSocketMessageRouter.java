@@ -1,9 +1,11 @@
 package sevendwarfs.minty.minty.common.websocket.message;
 
 import org.springframework.stereotype.Component;
+import org.springframework.web.socket.CloseStatus;
 import sevendwarfs.minty.minty.common.websocket.session.ClientSession;
 
 import java.io.IOException;
+import java.nio.ByteBuffer;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -74,6 +76,27 @@ public class WebSocketMessageRouter {
          * 해당 도메인의 Handler로 전달한다.
          */
         handler.handle(sender, envelope);
+    }
+
+    /*
+     * 바이너리 메시지에는 domain을 적을 곳이 없으므로,
+     * 연결에 등록된 바이너리 담당 도메인(assignBinaryDomain)으로 전달한다.
+     * 담당이 없는 연결의 바이너리는 받을 곳이 없으니 1003(NOT_ACCEPTABLE)으로 닫는다.
+     */
+    public void routeBinary(
+        ClientSession sender,
+        ByteBuffer payload
+    ) throws IOException {
+        String domain = sender.getBinaryDomain();
+        WebSocketDomainHandler handler =
+            domain == null ? null : handlers.get(domain);
+
+        if (handler == null) {
+            sender.getWebsocketSession().close(CloseStatus.NOT_ACCEPTABLE);
+            return;
+        }
+
+        handler.handleBinary(sender, payload);
     }
 
     public void onDisconnect(
