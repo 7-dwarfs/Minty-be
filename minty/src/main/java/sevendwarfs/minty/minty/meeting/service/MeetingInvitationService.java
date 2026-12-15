@@ -25,7 +25,7 @@ public class MeetingInvitationService {
     private final MeetingParticipantRepository meetingParticipantRepository;
     private final MemberRepository memberRepository;
 
-    public void saveInvitees(Meeting meeting, Long hostId, List<Long> participantIds) {
+    public List<MeetingParticipant> saveInvitees(Meeting meeting, Long hostId, List<Long> participantIds) {
         List<MeetingParticipant> inviteeParticipants = getInvitees(participantIds, hostId).stream()
             .map(invitee -> MeetingParticipant.builder()
                 .meeting(meeting)
@@ -34,7 +34,7 @@ public class MeetingInvitationService {
                 .inviteStatus(InviteStatus.PENDING)
                 .build())
             .toList();
-        meetingParticipantRepository.saveAll(inviteeParticipants);
+        return meetingParticipantRepository.saveAll(inviteeParticipants);
     }
 
     private List<Member> getInvitees(List<Long> participantIds, Long hostId) {
