@@ -1,9 +1,11 @@
 package sevendwarfs.minty.minty.member.service;
 
+import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import sevendwarfs.minty.minty.member.dto.InviteeResponse;
 import sevendwarfs.minty.minty.member.dto.MemberResponse;
 import sevendwarfs.minty.minty.member.entity.MemberStatus;
 import sevendwarfs.minty.minty.member.repository.MemberRepository;
@@ -23,5 +25,13 @@ public class MemberService {
             .filter(member -> member.getStatus() == MemberStatus.ACTIVE && member.getWithdrawnAt() == null)
             .map(MemberResponse::from)
             .orElseThrow(() -> new UsernameNotFoundException("활성 회원을 찾을 수 없습니다."));
+    }
+
+    public List<InviteeResponse> findInvitees(Long memberId, String keyword) {
+        String normalizedKeyword = keyword == null ? "" : keyword.trim();
+
+        return memberRepository.findInvitees(memberId, MemberStatus.ACTIVE, normalizedKeyword).stream()
+            .map(InviteeResponse::from)
+            .toList();
     }
 }
