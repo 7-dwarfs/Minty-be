@@ -3,9 +3,10 @@ package sevendwarfs.minty.minty.common.websocket.handler;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
+import org.springframework.web.socket.BinaryMessage;
 import org.springframework.web.socket.TextMessage;
 import org.springframework.web.socket.WebSocketSession;
-import org.springframework.web.socket.handler.TextWebSocketHandler;
+import org.springframework.web.socket.handler.AbstractWebSocketHandler;
 import sevendwarfs.minty.minty.common.websocket.codec.WebSocketMessageCodec;
 import sevendwarfs.minty.minty.common.websocket.message.WebSocketMessageRouter;
 import sevendwarfs.minty.minty.common.websocket.message.WebsocketEnvelope;
@@ -21,7 +22,9 @@ import java.util.concurrent.atomic.AtomicLong;
 @Slf4j
 @Component
 @RequiredArgsConstructor
-public class WebsocketConnectionHandler extends TextWebSocketHandler {
+// 텍스트(JSON 봉투)와 바이너리(녹음 조각 등)를 모두 받기 위해 AbstractWebSocketHandler를 상속한다.
+// TextWebSocketHandler는 바이너리가 오면 연결을 1003으로 닫는다.
+public class WebsocketConnectionHandler extends AbstractWebSocketHandler {
 
     private final WebSocketSessionRegistry sessionRegistry;
     private final WebSocketMessageCodec codec;
@@ -56,6 +59,20 @@ public class WebsocketConnectionHandler extends TextWebSocketHandler {
             envelope
         );
 
+    }
+
+    // 한 연결의 메시지는 컨테이너가 받은 순서대로 하나씩 넘겨 주므로, 도메인 핸들러는 순서를 다시 맞추지 않아도 된다.
+    // 바이너리 내용(회의 음성 등)은 로그에 남기지 않는다.
+    @Override
+    protected void handleBinaryMessage(WebSocketSession session, BinaryMessage message) throws Exception {
+        Optional<ClientSession> sender =
+            sessionRegistry.findBySessionId(session.getId());
+
+        if (sender.isEmpty()) {
+            return;
+        }
+
+        messageRouter.routeBinary(sender.get(), message.getPayload());
     }
 
     // LEAVE 없이 연결이 끊겨도 방과 세션을 정리한다.
