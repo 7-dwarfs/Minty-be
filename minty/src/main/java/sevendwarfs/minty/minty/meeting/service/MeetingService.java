@@ -28,9 +28,6 @@ import sevendwarfs.minty.minty.member.repository.MemberRepository;
 @Transactional(readOnly = true)
 public class MeetingService {
 
-    // TODO(#42): 로그인 연결 전까지 DB에 미리 넣은 더미 회원을 호스트로 쓴다
-    private static final Long TEMP_HOST_ID = 1L;
-
     private final MeetingRepository meetingRepository;
     private final MeetingRoomRepository meetingRoomRepository;
     private final MeetingParticipantRepository meetingParticipantRepository;
@@ -38,11 +35,10 @@ public class MeetingService {
 
     // 회의를 예약한다. 회의와 호스트 참여자 행을 한 트랜잭션으로 저장한다.
     @Transactional
-    public MeetingResponse createMeeting(MeetingCreateRequest request) {
+    public MeetingResponse createMeeting(MeetingCreateRequest request, Long hostId) {
         // TODO(#33): 시간 순서, 회의실 시간 겹침, 수용 인원, 장소(회의실/외부 중 하나) 검증 추가
 
-        // TODO(#42): 로그인한 회원을 호스트로 연결
-        Member host = memberRepository.findById(TEMP_HOST_ID)
+        Member host = memberRepository.findById(hostId)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "회원을 찾을 수 없습니다."));
 
         // 회의실 ID가 있으면 내부 회의, 없으면 외부 회의
