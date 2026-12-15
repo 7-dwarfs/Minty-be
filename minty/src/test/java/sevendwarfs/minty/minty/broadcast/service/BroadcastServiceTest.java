@@ -5,6 +5,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.ArgumentCaptor;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 import sevendwarfs.minty.minty.broadcast.dto.BroadcastErrorResponse;
 import sevendwarfs.minty.minty.broadcast.dto.BroadcastJoinRequest;
 import sevendwarfs.minty.minty.broadcast.dto.BroadcastLeaveRequest;
@@ -12,6 +14,7 @@ import sevendwarfs.minty.minty.broadcast.dto.BroadcastMediaStateRequestDTO;
 import sevendwarfs.minty.minty.broadcast.dto.BroadcastMediaStateResponseDTO;
 import sevendwarfs.minty.minty.broadcast.dto.BroadcastParticipantResponseDTO;
 import sevendwarfs.minty.minty.broadcast.dto.BroadcastParticipantsResponseDTO;
+import sevendwarfs.minty.minty.broadcast.dto.BroadcastRoomInfoResponseDTO;
 import sevendwarfs.minty.minty.broadcast.repository.BroadcastMeetingAccessRepository;
 import sevendwarfs.minty.minty.broadcast.room.BroadcastRoom;
 import sevendwarfs.minty.minty.broadcast.type.BroadcastJoinError;
@@ -32,12 +35,14 @@ import sevendwarfs.minty.minty.member.repository.MemberRepository;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.io.IOException;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.clearInvocations;
@@ -430,6 +435,126 @@ class BroadcastServiceTest {
         verify(messageSender).send(eq(failingViewer), any());
     }
 
+
+    @Test
+    @DisplayName("주최자는 회의 시작 전에도 입장 정보를 조회할 수 있고 조회는 시작 시각을 기록하지 않는다")
+    void findRoomInfo_hostBeforeStart() {
+        // given
+        stubRoomMeeting(1L, 11L, MeetingStatus.SCHEDULED, null);
+        when(meetingAccessRepository.countParticipantsByInviteStatus(1L, InviteStatus.ACCEPTED))
+            .thenReturn(3L);
+
+        // when
+        BroadcastRoomInfoResponseDTO response = broadcastService.findRoomInfo(1L, 11L);
+
+        // then
+        assertThat(response.role()).isEqualTo(BroadcastRole.HOST);
+        assertThat(response.title()).isEqualTo("주간 회의");
+        assertThat(response.organizer()).isEqualTo("김주최");
+        assertThat(response.attendeeCount()).isEqualTo(3L);
+        assertThat(response.startedAt()).isNull();
+        assertThat(response.serverTime()).isNotNull();
+        assertThat(response.mediaState()).isNull();
+        verify(meetingAccessRepository, never()).recordBroadcastStartedAtIfAbsent(any(), any());
+    }
+
+    @Test
+    @DisplayName("시청자는 주최자가 시작한 뒤 현재 송출 상태와 함께 입장 정보를 조회한다")
+    void findRoomInfo_viewerAfterStart() {
+        // given
+        LocalDateTime startedAt = LocalDateTime.of(2026, 12, 15, 9, 0);
+        stubRoomMeeting(1L, 11L, MeetingStatus.IN_PROGRESS, startedAt);
+        stubAcceptedParticipant(1L, 22L);
+        when(meetingAccessRepository.countParticipantsByInviteStatus(1L, InviteStatus.ACCEPTED))
+            .thenReturn(3L);
+        roomManager.createRoom(1L, "host");
+        roomManager.findRoom(1L).orElseThrow().updateMediaState(true, false);
+
+        // when
+        BroadcastRoomInfoResponseDTO response = broadcastService.findRoomInfo(1L, 22L);
+
+        // then
+        assertThat(response.role()).isEqualTo(BroadcastRole.VIEWER);
+        assertThat(response.startedAt()).isEqualTo(startedAt);
+        assertThat(response.mediaState())
+            .isEqualTo(new BroadcastRoomInfoResponseDTO.MediaState(true, false));
+    }
+
+    @Test
+    @DisplayName("참석자가 아니면 입장 정보 조회에서 403을 받는다")
+    void findRoomInfo_nonParticipantForbidden() {
+        // given
+        stubRoomMeeting(1L, 11L, MeetingStatus.SCHEDULED, null);
+        when(meetingAccessRepository.findParticipant(1L, 99L)).thenReturn(Optional.empty());
+
+        // when & then
+        assertThatThrownBy(() -> broadcastService.findRoomInfo(1L, 99L))
+            .isInstanceOf(ResponseStatusException.class)
+            .extracting(exception -> ((ResponseStatusException) exception).getStatusCode())
+            .isEqualTo(HttpStatus.FORBIDDEN);
+    }
+
+    @ParameterizedTest
+    @MethodSource("unavailableStatuses")
+    @DisplayName("취소되거나 종료된 회의는 입장 정보 조회에서 409를 받는다")
+    void findRoomInfo_unavailableMeetingConflict(MeetingStatus status) {
+        // given
+        stubRoomMeeting(1L, 11L, status, LocalDateTime.of(2026, 12, 15, 9, 0));
+
+        // when & then
+        assertThatThrownBy(() -> broadcastService.findRoomInfo(1L, 11L))
+            .isInstanceOf(ResponseStatusException.class)
+            .extracting(exception -> ((ResponseStatusException) exception).getStatusCode())
+            .isEqualTo(HttpStatus.CONFLICT);
+    }
+
+    private static Stream<MeetingStatus> unavailableStatuses() {
+        return Stream.of(MeetingStatus.CANCELED, MeetingStatus.ENDED);
+    }
+
+    @Test
+    @DisplayName("주최자가 아직 시작하지 않았으면 시청자 조회는 409를 받는다")
+    void findRoomInfo_viewerBeforeStartConflict() {
+        // given
+        stubRoomMeeting(1L, 11L, MeetingStatus.SCHEDULED, null);
+        stubAcceptedParticipant(1L, 22L);
+
+        // when & then
+        assertThatThrownBy(() -> broadcastService.findRoomInfo(1L, 22L))
+            .isInstanceOf(ResponseStatusException.class)
+            .extracting(exception -> ((ResponseStatusException) exception).getStatusCode())
+            .isEqualTo(HttpStatus.CONFLICT);
+    }
+
+    @Test
+    @DisplayName("없는 회의는 입장 정보 조회에서 404를 받는다")
+    void findRoomInfo_meetingNotFound() {
+        // given
+        when(meetingAccessRepository.findMeetingWithHost(1L)).thenReturn(Optional.empty());
+
+        // when & then
+        assertThatThrownBy(() -> broadcastService.findRoomInfo(1L, 11L))
+            .isInstanceOf(ResponseStatusException.class)
+            .extracting(exception -> ((ResponseStatusException) exception).getStatusCode())
+            .isEqualTo(HttpStatus.NOT_FOUND);
+    }
+
+    @Test
+    @DisplayName("주최자가 입장하면 시작 시각 기록을 시도한다")
+    void joinHost_recordsBroadcastStartedAt() throws IOException {
+        // given
+        ClientSession host = registerMemberSession("host", 11L);
+        stubMeeting(1L, 11L);
+        stubMembers(Set.of(11L), member(11L, "김주최"));
+
+        // when
+        broadcastService.join(host, "join-host",
+            new BroadcastJoinRequest(1L, jwtTokenProvider.createAccessToken(11L)));
+
+        // then
+        verify(meetingAccessRepository).recordBroadcastStartedAtIfAbsent(eq(1L), any(LocalDateTime.class));
+    }
+
     private void stubMembers(Set<Long> memberIds, Member... members) {
         when(memberRepository.findAllById(memberIds)).thenReturn(List.of(members));
     }
@@ -454,6 +579,18 @@ class BroadcastServiceTest {
         Meeting meeting = mock(Meeting.class);
         when(meeting.getHost()).thenReturn(host);
         when(meeting.getStatus()).thenReturn(MeetingStatus.SCHEDULED);
+        when(meetingAccessRepository.findMeetingWithHost(meetingId)).thenReturn(Optional.of(meeting));
+    }
+
+
+    private void stubRoomMeeting(long meetingId, long hostMemberId, MeetingStatus status,
+                                 LocalDateTime startedAt) {
+        Member host = member(hostMemberId, "김주최");
+        Meeting meeting = mock(Meeting.class);
+        when(meeting.getHost()).thenReturn(host);
+        when(meeting.getTitle()).thenReturn("주간 회의");
+        when(meeting.getStatus()).thenReturn(status);
+        when(meeting.getBroadcastStartedAt()).thenReturn(startedAt);
         when(meetingAccessRepository.findMeetingWithHost(meetingId)).thenReturn(Optional.of(meeting));
     }
 
