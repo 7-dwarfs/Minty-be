@@ -18,7 +18,7 @@ import sevendwarfs.minty.minty.member.service.MemberService;
 /**
  * 회원과 프로필 관련 요청을 받습니다.
  */
-@RequestMapping("/users")
+@RequestMapping("/api/users")
 @RestController
 @Tag(name = "Member", description = "회원 및 프로필 관리 API")
 @RequiredArgsConstructor
