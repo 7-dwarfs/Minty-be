@@ -20,7 +20,9 @@ import sevendwarfs.minty.minty.meeting.entity.Meeting;
 
 /**
  * 회의 녹음 파일입니다. recordings 테이블.
- * 파일 자체가 아니라 저장 위치(filePath)와 길이(초)를 저장합니다. 회의당 녹음 개수는 아직 정하지 않았습니다(ERD 6절).
+ * 파일 자체가 아니라 저장 위치(filePath)와 길이(초)를 저장합니다.
+ * 회의 하나에 녹음이 여러 개일 수 있습니다. 연결이 끊겼다 다시 녹음하면 새 녹음이 생기고, 순서는 createdAt입니다.
+ * endedAt은 녹음을 마친 시각이며, 비어 있으면 아직 받는 중입니다.
  */
 @Entity
 @Table(name = "recordings")
@@ -40,6 +42,8 @@ public class Recording {
     private String filePath;
 
     private Integer durationSeconds;
+
+    private LocalDateTime endedAt;
 
     @CreationTimestamp
     @Column(nullable = false, updatable = false)

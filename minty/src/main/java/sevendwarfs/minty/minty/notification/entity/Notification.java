@@ -69,6 +69,12 @@ public class Notification {
     @Column(nullable = false)
     private LocalDateTime updatedAt;
 
+    public void markAsRead() {
+        if (readAt == null) {
+            readAt = LocalDateTime.now();
+        }
+    }
+
     @Builder
     private Notification(Member receiver, Meeting meeting, Member actor, NotificationType type, String message) {
         this.receiver = receiver;
