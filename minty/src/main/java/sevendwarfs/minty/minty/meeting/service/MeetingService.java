@@ -45,21 +45,22 @@ public class MeetingService {
     private final MemberRepository memberRepository;
     private final NotificationService notificationService;
     private final MeetingInvitationService meetingInvitationService;
+    private final MeetingCreateValidator meetingCreateValidator;
     private final PlatformTransactionManager transactionManager;
 
-    // 회의를 예약한다. 회의와 호스트·초대 참여자 행을 한 트랜잭션으로 저장한다.
     @Transactional
     public MeetingResponse createMeeting(MeetingCreateRequest request, Long hostId) {
-        // TODO(#33): 시간 순서, 회의실 시간 겹침, 수용 인원, 장소(회의실/외부 중 하나) 검증 추가
+        meetingCreateValidator.validateMeetingTime(request.getStartAt(), request.getEndAt());
+        meetingCreateValidator.validateParticipantLimit(request.getMaxParticipants(), request.getParticipantIds());
 
         Member host = memberRepository.findById(hostId)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "회원을 찾을 수 없습니다."));
 
-        // 회의실 ID가 있으면 내부 회의, 없으면 외부 회의
         MeetingRoom meetingRoom = null;
         if (request.getMeetingRoomId() != null) {
             meetingRoom = meetingRoomRepository.findById(request.getMeetingRoomId())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "회의실을 찾을 수 없습니다."));
+            meetingCreateValidator.validateMeetingRoomOrganization(host, meetingRoom);
         }
 
         Meeting meeting = Meeting.builder()
@@ -75,7 +76,6 @@ public class MeetingService {
             .build();
         meetingRepository.save(meeting);
 
-        // 예약한 회원을 호스트 참여자로 저장한다. 호스트는 처음부터 ACCEPTED다.
         MeetingParticipant hostParticipant = MeetingParticipant.builder()
             .meeting(meeting)
             .member(host)
@@ -90,7 +90,6 @@ public class MeetingService {
             invitees = meetingInvitationService.saveInvitees(meeting, hostId, participantIds);
         }
 
-        // 회의 저장이 커밋된 뒤에만 초대 알림을 보낸다. 롤백된 회의의 알림이나 SSE가 남지 않게 한다.
         if (!invitees.isEmpty()) {
             List<MeetingParticipant> createdInvitees = List.copyOf(invitees);
             String message = createMeetingInvitationMessage(host, meeting);
