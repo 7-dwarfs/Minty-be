@@ -8,6 +8,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.IncorrectResultSizeDataAccessException;
@@ -22,6 +24,7 @@ import sevendwarfs.minty.minty.minutes.dto.MeetingMinutesResponseDTO;
 import sevendwarfs.minty.minty.minutes.dto.MeetingMinutesResponseDTO.MinutesDTO;
 import sevendwarfs.minty.minty.minutes.entity.Minutes;
 import sevendwarfs.minty.minty.minutes.entity.MinutesStatus;
+import sevendwarfs.minty.minty.minutes.exception.MinutesContentException;
 import sevendwarfs.minty.minty.minutes.exception.MinutesErrorCode;
 import sevendwarfs.minty.minty.minutes.exception.MinutesException;
 import sevendwarfs.minty.minty.minutes.repository.MeetingMinutesTranscriptRepository;
@@ -168,6 +171,21 @@ class MeetingMinutesServiceTest {
         // then
         assertThat(response.getStatus()).isEqualTo(MinutesStatus.COMPLETED);
         assertThat(response.getContent()).isEqualTo(document);
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"", "   ", "null", "{broken"})
+    @DisplayName("완료된 회의록의 본문이 없거나 깨졌으면 서버 오류로 알린다")
+    void findMeetingMinutes_completedWithBrokenContent(String content) {
+        // given
+        givenAccess(List.of(host));
+        given(minutesRepository.findByMeetingId(10L)).willReturn(Optional.of(
+                withId(minutes(meeting, MinutesStatus.COMPLETED, content, host), 50L)));
+
+        // when & then
+        assertThatThrownBy(() -> meetingMinutesService.findMeetingMinutes(10L, 1L))
+                .isInstanceOf(MinutesContentException.class);
     }
 
     @Test

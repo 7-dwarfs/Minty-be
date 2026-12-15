@@ -20,11 +20,13 @@ import sevendwarfs.minty.minty.meeting.entity.ParticipantRole;
 import sevendwarfs.minty.minty.member.entity.Member;
 import sevendwarfs.minty.minty.minutes.entity.Minutes;
 import sevendwarfs.minty.minty.minutes.entity.MinutesStatus;
+import sevendwarfs.minty.minty.minutes.exception.MinutesContentException;
 import sevendwarfs.minty.minty.minutes.repository.MeetingMinutesTranscriptRepository;
 import sevendwarfs.minty.minty.minutes.repository.MinutesRepository;
 import sevendwarfs.minty.minty.recording.entity.Transcript;
 import sevendwarfs.minty.minty.recording.entity.TranscriptStatus;
 import sevendwarfs.minty.minty.minutes.service.MinutesAccessService.AccessibleMeeting;
+import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
@@ -95,9 +97,27 @@ public class MeetingMinutesService {
         }
         MeetingParticipant editor = minutes.getLastEditor() == null
                 ? null : participantsById.get(minutes.getLastEditor().getId());
-        JsonNode content = minutes.getContent() == null ? null : objectMapper.readTree(minutes.getContent());
+        JsonNode content = readCompletedContent(minutes);
         return new MinutesDTO(minutes.getStatus(), content, minutes.getVersion(),
                 editor == null ? null : toParticipantNameDTO(editor), minutes.getUpdatedAt());
+    }
+
+    // 완료된 회의록의 본문이 없거나 깨졌으면 성공 응답으로 감추지 않고 서버 오류로 알린다.
+    private JsonNode readCompletedContent(Minutes minutes) {
+        String rawContent = minutes.getContent();
+        if (rawContent == null || rawContent.isBlank()) {
+            throw new MinutesContentException("완료된 회의록의 본문이 없습니다. minutesId=" + minutes.getId());
+        }
+        JsonNode content;
+        try {
+            content = objectMapper.readTree(rawContent);
+        } catch (JacksonException e) {
+            throw new MinutesContentException("완료된 회의록의 본문이 올바른 JSON이 아닙니다. minutesId=" + minutes.getId(), e);
+        }
+        if (content == null || content.isNull()) {
+            throw new MinutesContentException("완료된 회의록의 본문이 JSON null입니다. minutesId=" + minutes.getId());
+        }
+        return content;
     }
 
     //화면 하단에 표시되는 수정됨 (이름)
