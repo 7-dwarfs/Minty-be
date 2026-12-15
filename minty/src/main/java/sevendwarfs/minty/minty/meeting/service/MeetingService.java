@@ -1,5 +1,6 @@
 package sevendwarfs.minty.minty.meeting.service;
 
+import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -32,8 +33,9 @@ public class MeetingService {
     private final MeetingRoomRepository meetingRoomRepository;
     private final MeetingParticipantRepository meetingParticipantRepository;
     private final MemberRepository memberRepository;
+    private final MeetingInvitationService meetingInvitationService;
 
-    // 회의를 예약한다. 회의와 호스트 참여자 행을 한 트랜잭션으로 저장한다.
+    // 회의를 예약한다. 회의와 호스트·초대 참여자 행을 한 트랜잭션으로 저장한다.
     @Transactional
     public MeetingResponse createMeeting(MeetingCreateRequest request, Long hostId) {
         // TODO(#33): 시간 순서, 회의실 시간 겹침, 수용 인원, 장소(회의실/외부 중 하나) 검증 추가
@@ -69,6 +71,11 @@ public class MeetingService {
             .inviteStatus(InviteStatus.ACCEPTED)
             .build();
         meetingParticipantRepository.save(hostParticipant);
+
+        List<Long> participantIds = request.getParticipantIds();
+        if (participantIds != null && !participantIds.isEmpty()) {
+            meetingInvitationService.saveInvitees(meeting, hostId, participantIds);
+        }
 
         return MeetingResponse.from(meeting);
     }
