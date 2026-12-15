@@ -2,8 +2,10 @@ package sevendwarfs.minty.minty.broadcast.controller;
 
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
+import org.springframework.web.socket.CloseStatus;
 import sevendwarfs.minty.minty.broadcast.dto.BroadcastJoinRequest;
 import sevendwarfs.minty.minty.broadcast.dto.BroadcastLeaveRequest;
+import sevendwarfs.minty.minty.broadcast.dto.BroadcastMediaStateRequestDTO;
 import sevendwarfs.minty.minty.broadcast.dto.SignalRequest;
 import sevendwarfs.minty.minty.broadcast.service.BroadcastService;
 import sevendwarfs.minty.minty.broadcast.type.SignalMsgTypeForBroadcast;
@@ -39,6 +41,11 @@ public class BroadcastWebsocketHandler implements WebSocketDomainHandler {
             // 지원하지 않는 메시지 타입
             return;
         }
+        if (!sender.isAuthenticated()
+            && type != SignalMsgTypeForBroadcast.JOIN) {
+            sender.getWebsocketSession().close(CloseStatus.POLICY_VIOLATION);
+            return;
+        }
 
         switch (type) {
             case JOIN -> handleJoin(
@@ -50,6 +57,8 @@ public class BroadcastWebsocketHandler implements WebSocketDomainHandler {
                 sender,
                 envelope
             );
+
+            case MEDIA_STATE -> handleMediaState(sender, envelope);
 
             case OFFER, ANSWER, ICE ->
                 handleSignal(
@@ -117,5 +126,17 @@ public class BroadcastWebsocketHandler implements WebSocketDomainHandler {
             type,
             request
         );
+    }
+
+    private void handleMediaState(
+        ClientSession sender,
+        WebsocketEnvelope envelope
+    ) throws IOException {
+        BroadcastMediaStateRequestDTO request = codec.convertPayload(
+            envelope,
+            BroadcastMediaStateRequestDTO.class
+        );
+
+        broadcastService.updateMediaState(sender, envelope.requestId(), request);
     }
 }

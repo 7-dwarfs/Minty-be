@@ -1,27 +1,47 @@
 package sevendwarfs.minty.minty.broadcast.service;
 
+import io.jsonwebtoken.Claims;
+import io.jsonwebtoken.ExpiredJwtException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import io.jsonwebtoken.JwtException;
 import org.springframework.stereotype.Service;
 import sevendwarfs.minty.minty.broadcast.dto.BroadcastEndedResponse;
 import sevendwarfs.minty.minty.broadcast.dto.BroadcastErrorResponse;
 import sevendwarfs.minty.minty.broadcast.dto.BroadcastJoinRequest;
 import sevendwarfs.minty.minty.broadcast.dto.BroadcastJoinResponse;
 import sevendwarfs.minty.minty.broadcast.dto.BroadcastLeaveRequest;
+import sevendwarfs.minty.minty.broadcast.dto.BroadcastMediaStateRequestDTO;
+import sevendwarfs.minty.minty.broadcast.dto.BroadcastMediaStateResponseDTO;
+import sevendwarfs.minty.minty.broadcast.dto.BroadcastParticipantResponseDTO;
+import sevendwarfs.minty.minty.broadcast.dto.BroadcastParticipantsResponseDTO;
 import sevendwarfs.minty.minty.broadcast.dto.PeerEventResponse;
 import sevendwarfs.minty.minty.broadcast.dto.SignalRequest;
 import sevendwarfs.minty.minty.broadcast.dto.SignalResponse;
+import sevendwarfs.minty.minty.broadcast.repository.BroadcastMeetingAccessRepository;
 import sevendwarfs.minty.minty.broadcast.room.BroadcastRoom;
 import sevendwarfs.minty.minty.broadcast.type.BroadcastJoinError;
 import sevendwarfs.minty.minty.broadcast.type.BroadcastRole;
 import sevendwarfs.minty.minty.broadcast.type.SignalMsgTypeForBroadcast;
+import sevendwarfs.minty.minty.common.security.jwt.JwtTokenProvider;
 import sevendwarfs.minty.minty.common.websocket.codec.WebSocketMessageCodec;
 import sevendwarfs.minty.minty.common.websocket.message.WebsocketEnvelope;
 import sevendwarfs.minty.minty.common.websocket.session.ClientSession;
 import sevendwarfs.minty.minty.common.websocket.session.WebSocketSessionRegistry;
 import sevendwarfs.minty.minty.common.websocket.support.WebSocketMessageSender;
+import sevendwarfs.minty.minty.meeting.entity.InviteStatus;
+import sevendwarfs.minty.minty.meeting.entity.Meeting;
+import sevendwarfs.minty.minty.meeting.entity.MeetingParticipant;
+import sevendwarfs.minty.minty.meeting.entity.MeetingStatus;
+import sevendwarfs.minty.minty.member.entity.MemberStatus;
+import sevendwarfs.minty.minty.member.repository.MemberRepository;
 
 import java.io.IOException;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 /**
  * 호스트의 송출 상태와 시청 세션을 관리합니다.
@@ -37,21 +57,66 @@ public class BroadcastService {
     private final WebSocketSessionRegistry sessionRegistry;
     private final WebSocketMessageSender messageSender;
     private final WebSocketMessageCodec codec;
+    private final MemberRepository memberRepository;
+    private final JwtTokenProvider jwtTokenProvider;
+    private final BroadcastMeetingAccessRepository meetingAccessRepository;
 
     /*
     * 입장시 처리 메서드
     * 호스트와 시청자를 분기하여 처리한다.
     * */
-    public void join(ClientSession sender, String requestId, BroadcastJoinRequest request) throws IOException {
-        if (request.role() == null) {
-            sendError(sender, requestId, request.meetingId(),
-                BroadcastJoinError.INVALID_ROLE);
+    public void join(
+        ClientSession sender,
+        String requestId,
+        BroadcastJoinRequest request
+    ) throws IOException {
+        if (!authenticateJoin(sender, requestId, request)) {
             return;
         }
-        if(request.role() == BroadcastRole.HOST) {
+
+        Long meetingId = request.meetingId();
+        Long memberId = sender.getMemberId();
+
+        Meeting meeting = meetingAccessRepository
+            .findMeetingWithHost(meetingId)
+            .orElse(null);
+
+        if (meeting == null) {
+            sendError(sender, requestId, meetingId,
+                BroadcastJoinError.BROADCAST_MEETING_NOT_FOUND);
+            return;
+        }
+
+        if (meeting.getStatus() == MeetingStatus.ENDED
+            || meeting.getStatus() == MeetingStatus.CANCELED) {
+            sendError(sender, requestId, meetingId,
+                BroadcastJoinError.BROADCAST_MEETING_UNAVAILABLE);
+            return;
+        }
+
+        if (meeting.getHost().getId().equals(memberId)) {
+            if (meeting.getHost().getStatus() != MemberStatus.ACTIVE) {
+                sendError(sender, requestId, meetingId,
+                    BroadcastJoinError.BROADCAST_JOIN_ACCESS_DENIED);
+                return;
+            }
+
             joinHost(sender, requestId, request);
             return;
         }
+
+        MeetingParticipant participant = meetingAccessRepository
+            .findParticipant(meetingId, memberId)
+            .orElse(null);
+
+        if (participant == null
+            || participant.getInviteStatus() != InviteStatus.ACCEPTED
+            || participant.getMember().getStatus() != MemberStatus.ACTIVE) {
+            sendError(sender, requestId, meetingId,
+                BroadcastJoinError.BROADCAST_JOIN_ACCESS_DENIED);
+            return;
+        }
+
         joinViewer(sender, requestId, request);
     }
     /*
@@ -66,7 +131,7 @@ public class BroadcastService {
         // 방송 송출 응답 DTO 구성 - 호스트
         BroadcastJoinResponse response = new BroadcastJoinResponse(request.meetingId(),sender.getPeerId(),sender.getPeerId(),BroadcastRole.HOST);
         send(sender, SignalMsgTypeForBroadcast.JOINED,requestId,response);
-
+        broadcastParticipants(result.room());
     }
     /*
      * 시청자 입장시 처리 메서드
@@ -79,7 +144,16 @@ public class BroadcastService {
         }
         BroadcastRoom room = result.room();
         BroadcastJoinResponse response = new BroadcastJoinResponse(request.meetingId(),sender.getPeerId(), room.getHostPeerId(),BroadcastRole.VIEWER);
-        send(sender, SignalMsgTypeForBroadcast.JOINED,requestId,response);
+        synchronized (room) {
+            send(sender, SignalMsgTypeForBroadcast.JOINED,requestId,response);
+
+            BroadcastRoom.MediaState state = room.getMediaState();
+            BroadcastMediaStateResponseDTO mediaStateResponse = new BroadcastMediaStateResponseDTO(
+                room.getMeetingId(), state.micEnabled(), state.screenEnabled()
+            );
+            send(sender, SignalMsgTypeForBroadcast.MEDIA_STATE, null, mediaStateResponse);
+            broadcastParticipants(room);
+        }
 
         /*
         * 시청자 입장시 송출방에다 해당 사용자가 입장했다는 이벤트를 전송한다.
@@ -97,7 +171,7 @@ public class BroadcastService {
     private void sendError(
         ClientSession target,
         String requestId,
-        long meetingId,
+        Long meetingId,
         BroadcastJoinError error
     ) throws IOException {
         send(target, SignalMsgTypeForBroadcast.ERROR, requestId,
@@ -269,10 +343,13 @@ public class BroadcastService {
         }
 
         if (result.leavingRole() == BroadcastRole.HOST) {
+            sendParticipants(result.viewerPeerIds(),
+                new BroadcastParticipantsResponseDTO(result.meetingId(), 0, List.of()));
             notifyBroadcastEnded(result);
             return;
         }
 
+        roomManager.findRoom(result.meetingId()).ifPresent(this::broadcastParticipants);
         notifyViewerLeft(result);
     }
     public void disconnect(
@@ -284,5 +361,169 @@ public class BroadcastService {
                 .orElse(null);
 
         processLeaveResult(result);
+    }
+    public void updateMediaState( ClientSession sender,
+                                  String requestId,
+                                  BroadcastMediaStateRequestDTO request) throws IOException {
+        Long meetingId = request ==null ? null : request.meetingId();
+
+        if(request ==null
+            || meetingId == null
+            || meetingId <= 0
+            || request.micEnabled() == null
+            || request.screenEnabled() == null
+            ) {
+                sendError(sender, requestId, meetingId,
+                    BroadcastJoinError.BROADCAST_INVALID_INPUT);
+                return;
+        }
+
+        BroadcastRoom room = roomManager.findRoom(meetingId).orElse(null);
+
+        if(room == null) {
+            sendError(sender, requestId, meetingId,
+                BroadcastJoinError.ROOM_NOT_FOUND);
+            return;
+        }
+
+        BroadcastMediaStateResponseDTO response;
+        Set<String> peerIds;
+
+        synchronized (room) {
+            if (!room.isHost(sender.getPeerId())) {
+                sendError(sender, requestId, meetingId,
+                    BroadcastJoinError.BROADCAST_ACCESS_DENIED);
+                return;
+            }
+            room.updateMediaState(
+                request.micEnabled(),
+                request.screenEnabled()
+            );
+
+            BroadcastRoom.MediaState state = room.getMediaState();
+
+            response = new BroadcastMediaStateResponseDTO(
+                room.getMeetingId(),
+                state.micEnabled(),
+                state.screenEnabled()
+            );
+
+            peerIds = room.getAllPeerIds();
+        }
+        for (String peerId : peerIds) {
+            ClientSession target = sessionRegistry.findByPeerId(peerId)
+                .orElse(null);
+
+            if (target == null) {
+                continue;
+            }
+
+            try {
+                send(target, SignalMsgTypeForBroadcast.MEDIA_STATE,
+                    null, response);
+            } catch (IOException exception) {
+                log.warn(
+                    "Failed to send MEDIA_STATE. meetingId={}, peerId={}",
+                    meetingId, peerId, exception
+                );
+            }
+        }
+
+    }
+    private void broadcastParticipants(BroadcastRoom room) {
+        // 같은 방의 목록 알림이 앞뒤로 바뀌지 않도록 조회부터 전송까지 묶는다.
+        synchronized (room) {
+            if (room.getHostPeerId() == null) {
+                return;
+            }
+
+            Set<String> peerIds = room.getAllPeerIds();
+            Map<String, ClientSession> sessionsByPeerId = new HashMap<>();
+            Set<Long> memberIds = new HashSet<>();
+            for (String peerId : peerIds) {
+                sessionRegistry.findByPeerId(peerId).ifPresent(session -> {
+                    sessionsByPeerId.put(peerId, session);
+                    memberIds.add(session.getMemberId());
+                });
+            }
+
+            Map<Long, String> memberNamesById = new HashMap<>();
+            memberRepository.findAllById(memberIds).forEach(member ->
+                memberNamesById.put(member.getId(), member.getName())
+            );
+
+            List<BroadcastParticipantResponseDTO> participants = peerIds.stream()
+                .map(peerId -> {
+                    ClientSession session = sessionsByPeerId.get(peerId);
+                    String name = session == null ? null : memberNamesById.get(session.getMemberId());
+                    BroadcastRole role = room.isHost(peerId) ? BroadcastRole.HOST : BroadcastRole.VIEWER;
+                    return new BroadcastParticipantResponseDTO(peerId, name, role);
+                })
+                .toList();
+
+            sendParticipants(peerIds, new BroadcastParticipantsResponseDTO(
+                room.getMeetingId(), participants.size(), participants
+            ));
+        }
+    }
+
+    private void sendParticipants(Set<String> peerIds, BroadcastParticipantsResponseDTO response) {
+        for (String peerId : peerIds) {
+            ClientSession target = sessionRegistry.findByPeerId(peerId).orElse(null);
+            if (target == null) {
+                continue;
+            }
+
+            try {
+                send(target, SignalMsgTypeForBroadcast.PARTICIPANTS, null, response);
+            } catch (IOException exception) {
+                log.warn("Failed to send PARTICIPANTS. meetingId={}, peerId={}",
+                    response.meetingId(), peerId, exception);
+            }
+        }
+    }
+
+    private boolean authenticateJoin(
+        ClientSession sender,
+        String requestId,
+        BroadcastJoinRequest request
+    ) throws IOException {
+        Long meetingId = request == null ? null : request.meetingId();
+
+        if (meetingId == null || meetingId <= 0) {
+            sendError(sender, requestId, meetingId,
+                BroadcastJoinError.BROADCAST_INVALID_JOIN);
+            return false;
+        }
+
+        String accessToken = request.accessToken();
+
+        if (accessToken == null || accessToken.isBlank()) {
+            sendError(sender, requestId, meetingId,
+                BroadcastJoinError.BROADCAST_TOKEN_REQUIRED);
+            return false;
+        }
+
+        try {
+            Claims claims = jwtTokenProvider.parseClaims(accessToken);
+            jwtTokenProvider.validateClaims(claims);
+            Long memberId = jwtTokenProvider.getMemberId(claims);
+
+            if (!sender.authenticate(memberId)) {
+                sendError(sender, requestId, meetingId,
+                    BroadcastJoinError.BROADCAST_INVALID_TOKEN);
+                return false;
+            }
+
+            return true;
+        } catch (ExpiredJwtException exception) {
+            sendError(sender, requestId, meetingId,
+                BroadcastJoinError.BROADCAST_TOKEN_EXPIRED);
+            return false;
+        } catch (JwtException | IllegalArgumentException exception) {
+            sendError(sender, requestId, meetingId,
+                BroadcastJoinError.BROADCAST_INVALID_TOKEN);
+            return false;
+        }
     }
 }
