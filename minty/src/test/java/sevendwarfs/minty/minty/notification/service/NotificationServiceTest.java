@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockConstruction;
 import static org.mockito.Mockito.verify;
 
 import java.io.IOException;
@@ -12,10 +13,12 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.mockito.MockedConstruction;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseBodyEmitter;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 import sevendwarfs.minty.minty.common.dto.ApiResponse;
+import sevendwarfs.minty.minty.common.dto.ResponseMessage;
 import sevendwarfs.minty.minty.notification.dto.NotificationResponse;
 import sevendwarfs.minty.minty.notification.entity.NotificationType;
 import sevendwarfs.minty.minty.notification.repository.NotificationRepository;
@@ -66,6 +69,64 @@ class NotificationServiceTest {
         // then
         verify(active).send(any(SseEmitter.SseEventBuilder.class));
         assertThat(emitters.get(1L)).containsExactly(active);
+    }
+
+    @Test
+    @DisplayName("구독 시 emitter를 등록하고 초기 connect 이벤트를 전송한다")
+    void subscribeNotifications_registersEmitterAndSendsConnect() throws IOException {
+        // given
+        NotificationService service = new NotificationService(mock(NotificationRepository.class));
+
+        // when
+        try (MockedConstruction<SseEmitter> mocked = mockConstruction(SseEmitter.class)) {
+            SseEmitter emitter = service.subscribeNotifications(1L);
+
+            // then
+            assertThat(emitter).isSameAs(mocked.constructed().getFirst());
+            ConcurrentMap<Long, CopyOnWriteArrayList<SseEmitter>> emitters = getEmitters(service);
+            assertThat(emitters.get(1L)).containsExactly(emitter);
+            ArgumentCaptor<SseEmitter.SseEventBuilder> event =
+                    ArgumentCaptor.forClass(SseEmitter.SseEventBuilder.class);
+            verify(emitter).send(event.capture());
+            assertThat(event.getValue().build()).extracting(ResponseBodyEmitter.DataWithMediaType::getData)
+                    .anySatisfy(data -> {
+                        assertThat(data).isInstanceOf(ApiResponse.class);
+                        ApiResponse<?> response = (ApiResponse<?>) data;
+                        assertThat(response.getStatus()).isEqualTo(200);
+                        assertThat(response.getData()).isNull();
+                        assertThat(response.getMessage()).isEqualTo(ResponseMessage.SUCCESS.getMessage());
+                    });
+        }
+    }
+
+    @Test
+    @DisplayName("초기 connect 이벤트 전송에 실패하면 emitter를 제거하고 completeWithError를 호출한다")
+    void subscribeNotifications_removesEmitterWhenConnectFails() {
+        // given
+        NotificationService service = new NotificationService(mock(NotificationRepository.class));
+        IOException exception = new IOException("연결 종료");
+
+        // when
+        try (MockedConstruction<SseEmitter> mocked = mockConstruction(SseEmitter.class, (mockEmitter, context) -> {
+            try {
+                doThrow(exception).when(mockEmitter).send(any(SseEmitter.SseEventBuilder.class));
+            } catch (IOException e) {
+                throw new AssertionError(e);
+            }
+        })) {
+            SseEmitter emitter = service.subscribeNotifications(1L);
+
+            // then
+            assertThat(emitter).isSameAs(mocked.constructed().getFirst());
+            assertThat(getEmitters(service)).doesNotContainKey(1L);
+            verify(emitter).completeWithError(exception);
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private ConcurrentMap<Long, CopyOnWriteArrayList<SseEmitter>> getEmitters(NotificationService service) {
+        return (ConcurrentMap<Long, CopyOnWriteArrayList<SseEmitter>>)
+                ReflectionTestUtils.getField(service, "emitters");
     }
 
     @SuppressWarnings("unchecked")
