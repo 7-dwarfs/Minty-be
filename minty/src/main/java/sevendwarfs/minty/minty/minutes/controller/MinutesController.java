@@ -5,7 +5,6 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -24,19 +23,6 @@ import sevendwarfs.minty.minty.minutes.service.MinutesService;
 @RequiredArgsConstructor
 public class MinutesController {
     private final MinutesService minutesService;
-
-    @GetMapping
-    public ResponseEntity<ApiResponse<MinutesResponse>> findMinutes(
-        @PathVariable long meetingId
-    ) {
-        MinutesResponse response = minutesService.findMinutes(meetingId);
-        return ResponseEntity.ok(
-            ApiResponse.of(HttpStatus.OK,
-                response,
-                ResponseMessage.SUCCESS)
-        );
-    }
-
 
     @Operation(summary = "AI 회의록 재생성 시도 API")
     @PostMapping("/retry")

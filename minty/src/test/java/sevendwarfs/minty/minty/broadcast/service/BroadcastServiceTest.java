@@ -90,7 +90,7 @@ class BroadcastServiceTest {
     }
 
     @Test
-    @DisplayName("한 시청자에게 종료 알림 전송이 실패해도 나머지 시청자에게는 보낸다")
+    @DisplayName("한 시청자에게 주최자 연결 끊김 알림 전송이 실패해도 나머지 시청자에게는 보낸다")
     void disconnect_notifyFailureIsIsolated() throws IOException {
         // given
         long meetingId = 1L;
@@ -113,8 +113,11 @@ class BroadcastServiceTest {
         broadcastService.disconnect(host);
 
         // then
-        verify(messageSender, times(2)).send(eq(viewer1), any());
-        verify(messageSender, times(2)).send(eq(viewer2), any());
+        // PEER_LEFT, MEDIA_STATE, PARTICIPANTS를 각 시청자에게 시도하고
+        // 유예 중이라 방은 닫히지 않는다.
+        verify(messageSender, times(3)).send(eq(viewer1), any());
+        verify(messageSender, times(3)).send(eq(viewer2), any());
+        assertThat(roomManager.findRoom(meetingId)).isPresent();
     }
 
     @Test
@@ -388,8 +391,8 @@ class BroadcastServiceTest {
     }
 
     @Test
-    @DisplayName("주최자가 나가면 남은 시청자에게 빈 목록과 0명을 전달한 뒤 방송 종료를 알린다")
-    void disconnectHost_clearsParticipantsBeforeEnding() throws IOException {
+    @DisplayName("주최자가 명시적으로 나가면 남은 시청자에게 빈 목록과 0명을 전달한 뒤 방송 종료를 알린다")
+    void leaveHost_clearsParticipantsBeforeEnding() throws IOException {
         // given
         ClientSession host = registerSession("host");
         ClientSession viewer = registerSession("viewer");
@@ -397,7 +400,7 @@ class BroadcastServiceTest {
         roomManager.joinViewer(1L, "viewer");
 
         // when
-        broadcastService.disconnect(host);
+        broadcastService.leave(host, new BroadcastLeaveRequest(1L));
 
         // then
         List<WebsocketEnvelope> messages = sentTo(viewer, 2);
