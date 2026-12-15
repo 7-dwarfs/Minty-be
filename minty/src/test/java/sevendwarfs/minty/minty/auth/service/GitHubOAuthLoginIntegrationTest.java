@@ -103,7 +103,7 @@ class GitHubOAuthLoginIntegrationTest {
         assertThat(member.getEmail()).isEqualTo("minty@example.org");
         assertThat(member.isProfileCompleted()).isFalse();
         assertThat(members.count()).isEqualTo(before + 1);
-        mvc.perform(get("/users/me").header("Authorization", "Bearer " + token))
+        mvc.perform(get("/api/users/me").header("Authorization", "Bearer " + token))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.status").value(200))
             .andExpect(jsonPath("$.data.id").value(member.getId()))
@@ -133,7 +133,7 @@ class GitHubOAuthLoginIntegrationTest {
     @DisplayName("프론트엔드의 Bearer 요청에 필요한 CORS 사전 요청을 허용한다")
     void allowsFrontendBearerPreflight() throws Exception {
         // when
-        var response = mvc.perform(options("/users/me")
+        var response = mvc.perform(options("/api/users/me")
                 .header("Origin", "http://localhost:5173")
                 .header("Access-Control-Request-Method", "GET")
                 .header("Access-Control-Request-Headers", "authorization"))
@@ -148,7 +148,7 @@ class GitHubOAuthLoginIntegrationTest {
     @DisplayName("인증 없이 보호된 API를 호출하면 공통 형식의 401을 반환한다")
     void protectedApiWithoutTokenReturnsUnauthorized() throws Exception {
         // when
-        var response = mvc.perform(get("/users/me"))
+        var response = mvc.perform(get("/api/users/me"))
             .andExpect(status().isUnauthorized()).andReturn().getResponse();
 
         // then
@@ -163,7 +163,7 @@ class GitHubOAuthLoginIntegrationTest {
         String token = jwtTokenProvider.createAccessToken(Long.MAX_VALUE);
 
         // when
-        var result = mvc.perform(get("/users/me").header("Authorization", "Bearer " + token));
+        var result = mvc.perform(get("/api/users/me").header("Authorization", "Bearer " + token));
 
         // then
         result.andExpect(status().isUnauthorized()).andExpect(jsonPath("$.status").value(401));
