@@ -79,6 +79,12 @@ public class Meeting {
     @Column(nullable = false, length = 20)
     private MeetingStatus status;
 
+    // 주최자가 처음 입장해 방송을 시작한 시각. 시작 전에는 null
+    private LocalDateTime broadcastStartedAt;
+
+    // 방송이 끝난 시각. 끝나기 전에는 null
+    private LocalDateTime broadcastEndedAt;
+
     @CreationTimestamp
     @Column(nullable = false, updatable = false)
     private LocalDateTime createdAt;
