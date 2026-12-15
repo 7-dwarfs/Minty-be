@@ -39,9 +39,9 @@ private final MinutesRepository minutesRepository;
 private final Long TEMP_MEMBER_ID= 1L;
 
 
-    public PageResponse<MeetingOverviewResponse> findMeetings(Pageable pageable) {
+    public PageResponse<MeetingOverviewResponse> findMeetings(Long memberId, Pageable pageable) {
 
-        Long organizationId = memberRepository.findById(TEMP_MEMBER_ID)
+        Long organizationId = memberRepository.findById(memberId)
             .map(Member::getOrganization)
             .map(Organization::getId)
             .orElse(null);
@@ -60,10 +60,10 @@ private final Long TEMP_MEMBER_ID= 1L;
         return  toPageResponse(meetings, pageable);
     }
 
-    public PageResponse<MeetingOverviewResponse> findMyMeetings(Pageable pageable) {
+    public PageResponse<MeetingOverviewResponse> findMyMeetings(Long id,Pageable pageable) {
         List<Meeting> meeting = meetingParticipantRepository.findAll()
             .stream()
-            .filter(p-> p.getMember().getId().equals(TEMP_MEMBER_ID))
+            .filter(p-> p.getMember().getId().equals(id))
             .filter(p-> p.getInviteStatus() == InviteStatus.ACCEPTED)
             .map(MeetingParticipant::getMeeting)
             .filter(p-> p.getStatus() != MeetingStatus.CANCELED)
@@ -73,8 +73,8 @@ private final Long TEMP_MEMBER_ID= 1L;
     }
 
     // TODO(#66): 공통 예외(BusinessException)가 생기면 회원이 없거나 부서가 없을 때 예외로 바꿉니다.
-    public PageResponse<MeetingOverviewResponse> findDepartmentMeetings(Pageable pageable) {
-        Long myDepartmentId = memberRepository.findById(TEMP_MEMBER_ID)
+    public PageResponse<MeetingOverviewResponse> findDepartmentMeetings(Long id, Pageable pageable) {
+        Long myDepartmentId = memberRepository.findById(id)
             .map(Member::getDepartment)
             .map(Department::getId)
             .orElse(null);

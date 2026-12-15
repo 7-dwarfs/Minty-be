@@ -9,6 +9,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.web.PageableDefault;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -34,19 +35,20 @@ public class OverviewController {
 
     @Operation(summary = "전체 회의 목록 조회")
     @GetMapping
+
     public ResponseEntity<ApiResponse<PageResponse<MeetingOverviewResponse>>> findMeetings(
-        @RequestParam int page, @RequestParam int size) {
+        @AuthenticationPrincipal Long memberId, @RequestParam int page, @RequestParam int size) {
         Pageable pageable = PageRequest.of(Math.max(page,0), Math.max(size,1));
-        PageResponse<MeetingOverviewResponse> response = overviewService.findMeetings(pageable);
+        PageResponse<MeetingOverviewResponse> response = overviewService.findMeetings(memberId,pageable);
         return ResponseEntity.ok(ApiResponse.of(HttpStatus.OK, response, ResponseMessage.SUCCESS));
     }
 
     @Operation(summary = "내 회의 목록 조회")
     @GetMapping("/me")
     public ResponseEntity<ApiResponse<PageResponse<MeetingOverviewResponse>>> findMyMeetings(
-        @RequestParam int page, @RequestParam int size) {
+        @AuthenticationPrincipal Long id, @RequestParam int page, @RequestParam int size) {
         Pageable pageable = PageRequest.of(Math.max(page,0), Math.max(size,1));
-        PageResponse<MeetingOverviewResponse> response = overviewService.findMyMeetings(pageable);
+        PageResponse<MeetingOverviewResponse> response = overviewService.findMyMeetings(id, pageable);
         return ResponseEntity.ok(ApiResponse.of(HttpStatus.OK, response, ResponseMessage.SUCCESS));
     }
 
@@ -54,9 +56,9 @@ public class OverviewController {
     // 부서는 요청 값으로 받지 않고 로그인 회원의 부서를 씁니다.
     @GetMapping("/department")
     public ResponseEntity<ApiResponse<PageResponse<MeetingOverviewResponse>>> findDepartmentMeetings(
-        @RequestParam int page, @RequestParam int size) {
+        @AuthenticationPrincipal Long id, @RequestParam int page, @RequestParam int size) {
         Pageable pageable = PageRequest.of(Math.max(page,0), Math.max(size,1));
-        PageResponse<MeetingOverviewResponse> response = overviewService.findDepartmentMeetings(pageable);
+        PageResponse<MeetingOverviewResponse> response = overviewService.findDepartmentMeetings(id, pageable);
         return ResponseEntity.ok(ApiResponse.of(HttpStatus.OK, response, ResponseMessage.SUCCESS));
     }
 
