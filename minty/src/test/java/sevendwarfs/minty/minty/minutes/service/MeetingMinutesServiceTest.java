@@ -30,6 +30,7 @@ import sevendwarfs.minty.minty.minutes.service.MinutesAccessService.AccessibleMe
 import sevendwarfs.minty.minty.recording.entity.Recording;
 import sevendwarfs.minty.minty.recording.entity.Transcript;
 import sevendwarfs.minty.minty.recording.entity.TranscriptStatus;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -143,6 +144,30 @@ class MeetingMinutesServiceTest {
         assertThat(response.getLastEditor()).isNull();
         assertThat(response.getUpdatedAt()).isNull();
         assertThat(minutesView.getViewer().isCanEdit()).isFalse();
+    }
+
+    @Test
+    @DisplayName("회의록 변환기가 만든 문서를 그대로 본문으로 돌려준다")
+    void findMeetingMinutes_convertedDocument() {
+        // given
+        JsonMapper mapper = JsonMapper.builder().build();
+        JsonNode items = mapper.readTree("""
+                {"summary":"핵심 요약","purposes":["목적"],"discussions":[],"decisions":["결정"],
+                 "openIssues":[],"actionItems":[{"task":"작성","assignee":null,"dueDate":null}],
+                 "nextMeetings":[]}
+                """);
+        JsonNode document = new MinutesTiptapConverter(mapper).convertToTiptap(items);
+        givenAccess(List.of(host));
+        given(transcriptRepository.findByMeetingId(10L)).willReturn(Optional.empty());
+        given(minutesRepository.findByMeetingId(10L)).willReturn(Optional.of(
+                minutes(meeting, MinutesStatus.COMPLETED, mapper.writeValueAsString(document), host)));
+
+        // when
+        MinutesDTO response = meetingMinutesService.findMeetingMinutes(10L, 1L).getMinutes();
+
+        // then
+        assertThat(response.getStatus()).isEqualTo(MinutesStatus.COMPLETED);
+        assertThat(response.getContent()).isEqualTo(document);
     }
 
     @Test
