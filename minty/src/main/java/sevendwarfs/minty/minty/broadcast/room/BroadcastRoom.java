@@ -11,6 +11,7 @@ public class BroadcastRoom {
 
     private final long meetingId;
     private String hostPeerId;
+    private MediaState mediaState = new MediaState(false, false);
 
     private final Set<String> viewerPeerIds =
         ConcurrentHashMap.newKeySet();
@@ -104,7 +105,25 @@ public class BroadcastRoom {
         return meetingId;
     }
 
+    /* 호스트의 media-state(음성송출, 화면송출)을 관리하고 시청자에게 보여준다*/
+    public synchronized void updateMediaState(
+        boolean micEnabled,
+        boolean screenEnabled
+    ) {
+        this.mediaState = new MediaState(micEnabled, screenEnabled);
+    }
+
+    public synchronized MediaState getMediaState() {
+        return mediaState;
+    }
+
     public synchronized String getHostPeerId() {
         return hostPeerId;
+    }
+
+    public record MediaState(
+        boolean micEnabled,
+        boolean screenEnabled
+    ) {
     }
 }
