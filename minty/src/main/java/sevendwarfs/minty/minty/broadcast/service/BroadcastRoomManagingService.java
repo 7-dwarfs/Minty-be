@@ -20,6 +20,9 @@ public class BroadcastRoomManagingService {
 
     /*createRoom 메서드
     - 호스트가 최초 입장시 방을 생성하고 반환한다.
+    - 이미 방이 있으면 같은 주최자의 재접속(유예 중 복귀나 중복 접속)으로
+      보고 기존 주최자 세션을 새 peer로 교체한다. 호출 전에 주최자
+      본인임이 검증돼 있어야 한다.
     */
     public synchronized JoinResult createRoom (long meetingId, String hostPeerId) {
         // 동일한 WebSocket 연결이 이미 다른 방에 참여 중인 경우
@@ -27,9 +30,17 @@ public class BroadcastRoomManagingService {
             return JoinResult.failure(BroadcastJoinError.ALREADY_JOINED);
         }
 
-        // 해당 회의의 방송방이 이미 존재하는 경우
-        if (broadcastRooms.containsKey(meetingId)) {
-            return JoinResult.failure(BroadcastJoinError.ROOM_ALREADY_EXISTS);
+        BroadcastRoom existingRoom = broadcastRooms.get(meetingId);
+        if (existingRoom != null) {
+            String previousHostPeerId = existingRoom.replaceHost(hostPeerId);
+            if (previousHostPeerId == null) {
+                return JoinResult.failure(BroadcastJoinError.ROOM_ALREADY_EXISTS);
+            }
+            // 교체된 이전 세션의 인덱스를 지워, 그 세션의 늦은 disconnect가
+            // 새 주최자 세션을 건드리지 않게 한다.
+            meetingIdByPeerId.remove(previousHostPeerId);
+            meetingIdByPeerId.put(hostPeerId, meetingId);
+            return JoinResult.rejoined(existingRoom, previousHostPeerId);
         }
 
         BroadcastRoom room =
@@ -207,6 +218,75 @@ public class BroadcastRoomManagingService {
     }
 
     /*
+     * WebSocket 연결 종료 처리. 시청자는 바로 퇴장시키고, 주최자는
+     * 방을 닫지 않고 유예 상태로 전환한다. 유예 만료 처리는
+     * expireHostGrace가 맡는다.
+     */
+    public synchronized Optional<DisconnectResult> disconnectByPeerId(
+        String peerId
+    ) {
+        Long meetingId = meetingIdByPeerId.get(peerId);
+        if (meetingId == null) {
+            return Optional.empty();
+        }
+
+        BroadcastRoom room = broadcastRooms.get(meetingId);
+        if (room == null || !room.isHost(peerId)) {
+            return leaveInternal(meetingId, peerId)
+                .map(result -> new DisconnectResult(
+                    result.meetingId(),
+                    result.leavingPeerId(),
+                    result.leavingRole(),
+                    result.hostPeerId(),
+                    result.viewerPeerIds(),
+                    false
+                ));
+        }
+
+        if (!room.markHostDisconnected(peerId)) {
+            return Optional.empty();
+        }
+        meetingIdByPeerId.remove(peerId);
+        return Optional.of(new DisconnectResult(
+            meetingId,
+            peerId,
+            BroadcastRole.HOST,
+            peerId,
+            room.getViewerPeerIds(),
+            true
+        ));
+    }
+
+    /*
+     * 주최자 유예가 만료됐을 때 방을 종료한다. 유예 중 재접속으로
+     * 주최자가 교체됐으면 expectedHostPeerId가 달라 아무것도 하지 않는다.
+     */
+    public synchronized Optional<LeaveResult> expireHostGrace(
+        long meetingId,
+        String expectedHostPeerId
+    ) {
+        BroadcastRoom room = broadcastRooms.get(meetingId);
+        if (room == null
+            || !room.isHostDisconnected()
+            || !room.isHost(expectedHostPeerId)) {
+            return Optional.empty();
+        }
+
+        Set<String> viewerPeerIds = room.getViewerPeerIds();
+        broadcastRooms.remove(meetingId);
+        for (String viewerPeerId : viewerPeerIds) {
+            meetingIdByPeerId.remove(viewerPeerId);
+        }
+        return Optional.of(new LeaveResult(
+            meetingId,
+            expectedHostPeerId,
+            BroadcastRole.HOST,
+            expectedHostPeerId,
+            viewerPeerIds
+        ));
+    }
+
+    /*
      * 방송방을 강제로 제거한다.
      */
     public synchronized Optional<BroadcastRoom> removeRoom(
@@ -242,19 +322,39 @@ public class BroadcastRoomManagingService {
      */
     public record JoinResult(
         BroadcastRoom room,
-        BroadcastJoinError error
+        BroadcastJoinError error,
+        String previousHostPeerId
     ) {
         static JoinResult success(BroadcastRoom room) {
-            return new JoinResult(room, null);
+            return new JoinResult(room, null, null);
+        }
+
+        static JoinResult rejoined(BroadcastRoom room, String previousHostPeerId) {
+            return new JoinResult(room, null, previousHostPeerId);
         }
 
         static JoinResult failure(BroadcastJoinError error) {
-            return new JoinResult(null, error);
+            return new JoinResult(null, error, null);
         }
 
         public boolean isSuccess() {
             return error == null;
         }
+
+        /* 기존 주최자 세션을 교체한 재접속인지 여부 */
+        public boolean isRejoin() {
+            return previousHostPeerId != null;
+        }
+    }
+
+    public record DisconnectResult(
+        long meetingId,
+        String peerId,
+        BroadcastRole role,
+        String hostPeerId,
+        Set<String> viewerPeerIds,
+        boolean hostGraceStarted
+    ) {
     }
 
     public record LeaveResult(

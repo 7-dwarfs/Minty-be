@@ -5,7 +5,10 @@ import io.jsonwebtoken.ExpiredJwtException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import io.jsonwebtoken.JwtException;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 import sevendwarfs.minty.minty.broadcast.dto.BroadcastEndedResponse;
 import sevendwarfs.minty.minty.broadcast.dto.BroadcastErrorResponse;
 import sevendwarfs.minty.minty.broadcast.dto.BroadcastJoinRequest;
@@ -15,6 +18,7 @@ import sevendwarfs.minty.minty.broadcast.dto.BroadcastMediaStateRequestDTO;
 import sevendwarfs.minty.minty.broadcast.dto.BroadcastMediaStateResponseDTO;
 import sevendwarfs.minty.minty.broadcast.dto.BroadcastParticipantResponseDTO;
 import sevendwarfs.minty.minty.broadcast.dto.BroadcastParticipantsResponseDTO;
+import sevendwarfs.minty.minty.broadcast.dto.BroadcastRoomInfoResponseDTO;
 import sevendwarfs.minty.minty.broadcast.dto.PeerEventResponse;
 import sevendwarfs.minty.minty.broadcast.dto.SignalRequest;
 import sevendwarfs.minty.minty.broadcast.dto.SignalResponse;
@@ -36,12 +40,23 @@ import sevendwarfs.minty.minty.meeting.entity.MeetingStatus;
 import sevendwarfs.minty.minty.member.entity.MemberStatus;
 import sevendwarfs.minty.minty.member.repository.MemberRepository;
 
+import jakarta.annotation.PreDestroy;
+import org.springframework.web.socket.CloseStatus;
+import sevendwarfs.minty.minty.member.entity.Member;
+
 import java.io.IOException;
+import java.time.Duration;
+import java.time.LocalDateTime;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.TimeUnit;
 
 /**
  * 호스트의 송출 상태와 시청 세션을 관리합니다.
@@ -53,6 +68,10 @@ public class BroadcastService {
 
     private static final String DOMAIN = "BROADCAST";
 
+    // 주최자 연결이 끊긴 뒤 방을 유지하는 유예 시간. 새로고침이나
+    // 일시적인 네트워크 문제로 끊긴 주최자가 돌아올 시간을 준다.
+    static final Duration HOST_GRACE_PERIOD = Duration.ofSeconds(30);
+
     private final BroadcastRoomManagingService roomManager;
     private final WebSocketSessionRegistry sessionRegistry;
     private final WebSocketMessageSender messageSender;
@@ -60,6 +79,24 @@ public class BroadcastService {
     private final MemberRepository memberRepository;
     private final JwtTokenProvider jwtTokenProvider;
     private final BroadcastMeetingAccessRepository meetingAccessRepository;
+
+    // 유예 타이머를 실행한다. 데몬 스레드라
+    // 애플리케이션 종료를 막지 않는다.
+    private final ScheduledExecutorService scheduler =
+        Executors.newSingleThreadScheduledExecutor(runnable -> {
+            Thread thread = new Thread(runnable, "broadcast-connection-watchdog");
+            thread.setDaemon(true);
+            return thread;
+        });
+    private final Map<Long, ScheduledFuture<?>> hostGraceTimers =
+        new ConcurrentHashMap<>();
+    // 테스트에서 짧게 바꿔 쓸 수 있도록 상수가 아닌 필드로 둔다.
+    Duration hostGracePeriod = HOST_GRACE_PERIOD;
+
+    @PreDestroy
+    void stopScheduler() {
+        scheduler.shutdownNow();
+    }
 
     /*
     * 입장시 처리 메서드
@@ -120,6 +157,74 @@ public class BroadcastService {
         joinViewer(sender, requestId, request);
     }
     /*
+     * 실시간 회의실 입장 정보를 조회한다. 조회만 하며 방을 만들거나
+     * 시작 시각을 기록하지 않는다.
+     * 참석자가 아니면 403, 취소·종료된 회의와 주최자가 아직 시작하지
+     * 않은 회의의 시청자 조회는 409다.
+     */
+    @Transactional(readOnly = true)
+    public BroadcastRoomInfoResponseDTO findRoomInfo(Long meetingId, Long memberId) {
+        Meeting meeting = meetingAccessRepository
+            .findMeetingWithHost(meetingId)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+
+        BroadcastRole role = resolveRoomRole(meeting, meetingId, memberId);
+
+        if (meeting.getStatus() == MeetingStatus.ENDED
+            || meeting.getStatus() == MeetingStatus.CANCELED) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT);
+        }
+
+        if (role == BroadcastRole.VIEWER && meeting.getBroadcastStartedAt() == null) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT);
+        }
+
+        long attendeeCount = meetingAccessRepository
+            .countParticipantsByInviteStatus(meetingId, InviteStatus.ACCEPTED);
+
+        BroadcastRoomInfoResponseDTO.MediaState mediaState = roomManager.findRoom(meetingId)
+            .map(room -> {
+                BroadcastRoom.MediaState state = room.getMediaState();
+                return new BroadcastRoomInfoResponseDTO.MediaState(
+                    state.micEnabled(), state.screenEnabled());
+            })
+            .orElse(null);
+
+        return new BroadcastRoomInfoResponseDTO(
+            role,
+            meeting.getTitle(),
+            meeting.getHost().getName(),
+            attendeeCount,
+            meeting.getBroadcastStartedAt(),
+            LocalDateTime.now(),
+            mediaState
+        );
+    }
+
+    // JOIN 권한 검증과 같은 기준으로 역할을 정한다.
+    // 주최자는 회의 host 본인, 시청자는 초대 수락한 참석자만 허용한다.
+    private BroadcastRole resolveRoomRole(Meeting meeting, Long meetingId, Long memberId) {
+        if (meeting.getHost().getId().equals(memberId)) {
+            if (meeting.getHost().getStatus() != MemberStatus.ACTIVE) {
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+            }
+            return BroadcastRole.HOST;
+        }
+
+        MeetingParticipant participant = meetingAccessRepository
+            .findParticipant(meetingId, memberId)
+            .orElse(null);
+
+        if (participant == null
+            || participant.getInviteStatus() != InviteStatus.ACCEPTED
+            || participant.getMember().getStatus() != MemberStatus.ACTIVE) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        }
+
+        return BroadcastRole.VIEWER;
+    }
+
+    /*
     * 호스트 입장시 처리 메서드
     * */
     private void joinHost(ClientSession sender, String requestId , BroadcastJoinRequest request) throws IOException {
@@ -128,15 +233,48 @@ public class BroadcastService {
             sendError(sender, requestId, request.meetingId(), result.error());
             return;
         }
+        // 주최자의 최초 입장 시각을 회의 시작 시각으로 기록한다.
+        // 이미 기록된 회의는 쿼리 조건(broadcastStartedAt is null) 때문에 바뀌지 않는다.
+        meetingAccessRepository.recordBroadcastStartedAtIfAbsent(request.meetingId(), LocalDateTime.now());
         // 방송 송출 응답 DTO 구성 - 호스트
         BroadcastJoinResponse response = new BroadcastJoinResponse(request.meetingId(),sender.getPeerId(),sender.getPeerId(),BroadcastRole.HOST);
         send(sender, SignalMsgTypeForBroadcast.JOINED,requestId,response);
         broadcastParticipants(result.room());
+        if (result.isRejoin()) {
+            // 유예 중 복귀나 중복 접속으로 주최자 세션이 교체된 경우다.
+            // 유예 타이머를 취소하고 이전 세션을 닫은 뒤, 초기화된 송출
+            // 상태를 공유하고 시청자마다 PEER_JOINED를 다시 보내 주최자가
+            // 시청자별 연결(OFFER)을 복구할 수 있게 한다.
+            cancelHostGraceTimer(request.meetingId());
+            closeReplacedSession(result.previousHostPeerId());
+            broadcastMediaState(result.room());
+            for (String viewerPeerId : result.room().getViewerPeerIds()) {
+                send(sender, SignalMsgTypeForBroadcast.PEER_JOINED, null,
+                    new PeerEventResponse(request.meetingId(), viewerPeerId, BroadcastRole.VIEWER));
+            }
+        }
+    }
+
+    // 중복 접속으로 교체된 이전 세션을 닫는다. 그 세션의 disconnect가
+    // 뒤늦게 도착해도 peer 인덱스가 이미 지워져 있어 새 세션에 영향이 없다.
+    private void closeReplacedSession(String previousPeerId) {
+        sessionRegistry.findByPeerId(previousPeerId).ifPresent(previous -> {
+            if (previous.getWebsocketSession() == null) {
+                return;
+            }
+            try {
+                previous.getWebsocketSession().close(CloseStatus.NORMAL);
+            } catch (IOException exception) {
+                log.warn("Failed to close replaced session. peerId={}", previousPeerId, exception);
+            }
+        });
     }
     /*
      * 시청자 입장시 처리 메서드
      */
     private void joinViewer(ClientSession sender, String requestId , BroadcastJoinRequest request) throws IOException {
+        // 같은 회원이 이미 시청자로 접속해 있으면 이전 세션을 교체한다.
+        String replacedViewerPeerId = evictSameMemberViewer(sender, request.meetingId());
         var result = roomManager.joinViewer(request.meetingId(),sender.getPeerId());
         if(!result.isSuccess()) {
             sendError(sender, requestId, request.meetingId(), result.error());
@@ -162,8 +300,40 @@ public class BroadcastService {
         if(hostSession == null) {
             return;
         }
+        if (replacedViewerPeerId != null) {
+            send(hostSession, SignalMsgTypeForBroadcast.PEER_LEFT,null,
+                new PeerEventResponse(request.meetingId(), replacedViewerPeerId, BroadcastRole.VIEWER));
+        }
         PeerEventResponse peerJoinResponse =  new PeerEventResponse(request.meetingId(), sender.getPeerId(),BroadcastRole.VIEWER);
         send(hostSession, SignalMsgTypeForBroadcast.PEER_JOINED,null,peerJoinResponse);
+    }
+
+    /*
+     * 같은 회의에 같은 회원의 시청자 세션이 이미 있으면 방에서 빼고
+     * 닫은 뒤 그 peerId를 반환한다. 없으면 null을 반환한다.
+     */
+    private String evictSameMemberViewer(ClientSession sender, Long meetingId) {
+        // 이미 다른 방에 참여 중인 연결은 입장 자체가 거절되므로
+        // 기존 세션을 건드리지 않는다.
+        if (roomManager.findRoomByPeerId(sender.getPeerId()).isPresent()) {
+            return null;
+        }
+        BroadcastRoom room = roomManager.findRoom(meetingId).orElse(null);
+        if (room == null || sender.getMemberId() == null) {
+            return null;
+        }
+        for (String viewerPeerId : room.getViewerPeerIds()) {
+            if (viewerPeerId.equals(sender.getPeerId())) {
+                continue;
+            }
+            ClientSession existing = sessionRegistry.findByPeerId(viewerPeerId).orElse(null);
+            if (existing != null && sender.getMemberId().equals(existing.getMemberId())) {
+                roomManager.leave(meetingId, viewerPeerId);
+                closeReplacedSession(viewerPeerId);
+                return viewerPeerId;
+            }
+        }
+        return null;
     }
     /*
     * 방송 송출 응답 DTO를 websocket 공통 모듈의 envelope로 wrapping하여 전송한다
@@ -343,6 +513,7 @@ public class BroadcastService {
         }
 
         if (result.leavingRole() == BroadcastRole.HOST) {
+            cancelHostGraceTimer(result.meetingId());
             sendParticipants(result.viewerPeerIds(),
                 new BroadcastParticipantsResponseDTO(result.meetingId(), 0, List.of()));
             notifyBroadcastEnded(result);
@@ -357,10 +528,112 @@ public class BroadcastService {
     ) throws IOException {
         var result =
             roomManager
-                .leaveByPeerId(sender.getPeerId())
+                .disconnectByPeerId(sender.getPeerId())
                 .orElse(null);
 
-        processLeaveResult(result);
+        if (result == null) {
+            return;
+        }
+
+        if (result.hostGraceStarted()) {
+            // 주최자가 끊겨도 방을 바로 닫지 않는다. 시청자에게는
+            // 주최자 연결이 끊겼음을 알리고 유예 타이머를 시작한다.
+            scheduleHostGraceExpiry(result.meetingId(), result.peerId());
+            notifyHostDisconnected(result);
+            return;
+        }
+
+        processLeaveResult(new BroadcastRoomManagingService.LeaveResult(
+            result.meetingId(),
+            result.peerId(),
+            result.role(),
+            result.hostPeerId(),
+            result.viewerPeerIds()
+        ));
+    }
+
+    private void notifyHostDisconnected(
+        BroadcastRoomManagingService.DisconnectResult result
+    ) {
+        PeerEventResponse peerLeft = new PeerEventResponse(
+            result.meetingId(), result.peerId(), BroadcastRole.HOST);
+        BroadcastMediaStateResponseDTO mediaState = new BroadcastMediaStateResponseDTO(
+            result.meetingId(), false, false);
+        for (String viewerPeerId : result.viewerPeerIds()) {
+            ClientSession viewer = sessionRegistry.findByPeerId(viewerPeerId).orElse(null);
+            if (viewer == null) {
+                continue;
+            }
+            try {
+                send(viewer, SignalMsgTypeForBroadcast.PEER_LEFT, null, peerLeft);
+            } catch (IOException exception) {
+                log.warn("Failed to notify host disconnect. meetingId={}, viewerPeerId={}",
+                    result.meetingId(), viewerPeerId, exception);
+            }
+            try {
+                send(viewer, SignalMsgTypeForBroadcast.MEDIA_STATE, null, mediaState);
+            } catch (IOException exception) {
+                log.warn("Failed to notify host disconnect. meetingId={}, viewerPeerId={}",
+                    result.meetingId(), viewerPeerId, exception);
+            }
+        }
+        roomManager.findRoom(result.meetingId()).ifPresent(this::broadcastParticipants);
+    }
+
+    private void scheduleHostGraceExpiry(long meetingId, String hostPeerId) {
+        ScheduledFuture<?> timer = scheduler.schedule(
+            () -> expireHostGrace(meetingId, hostPeerId),
+            hostGracePeriod.toMillis(),
+            TimeUnit.MILLISECONDS
+        );
+        ScheduledFuture<?> previous = hostGraceTimers.put(meetingId, timer);
+        if (previous != null) {
+            previous.cancel(false);
+        }
+    }
+
+    private void cancelHostGraceTimer(long meetingId) {
+        ScheduledFuture<?> timer = hostGraceTimers.remove(meetingId);
+        if (timer != null) {
+            timer.cancel(false);
+        }
+    }
+
+    /*
+     * 유예가 만료되면 방을 종료하고 시청자에게 BROADCAST_ENDED를 보낸다.
+     * 유예 중 주최자가 재접속해 교체됐으면 아무것도 하지 않는다.
+     */
+    void expireHostGrace(long meetingId, String expectedHostPeerId) {
+        hostGraceTimers.remove(meetingId);
+        var result = roomManager.expireHostGrace(meetingId, expectedHostPeerId)
+            .orElse(null);
+        if (result == null) {
+            return;
+        }
+        try {
+            processLeaveResult(result);
+        } catch (IOException exception) {
+            log.warn("Failed to end broadcast after host grace expiry. meetingId={}",
+                meetingId, exception);
+        }
+    }
+
+    private void broadcastMediaState(BroadcastRoom room) {
+        BroadcastRoom.MediaState state = room.getMediaState();
+        BroadcastMediaStateResponseDTO response = new BroadcastMediaStateResponseDTO(
+            room.getMeetingId(), state.micEnabled(), state.screenEnabled());
+        for (String peerId : room.getAllPeerIds()) {
+            ClientSession target = sessionRegistry.findByPeerId(peerId).orElse(null);
+            if (target == null) {
+                continue;
+            }
+            try {
+                send(target, SignalMsgTypeForBroadcast.MEDIA_STATE, null, response);
+            } catch (IOException exception) {
+                log.warn("Failed to send MEDIA_STATE. meetingId={}, peerId={}",
+                    room.getMeetingId(), peerId, exception);
+            }
+        }
     }
     public void updateMediaState( ClientSession sender,
                                   String requestId,
@@ -437,20 +710,29 @@ public class BroadcastService {
                 return;
             }
 
-            Set<String> peerIds = room.getAllPeerIds();
+            // 유예 중인 주최자는 접속 중이 아니므로 목록에서 제외한다.
+            Set<String> peerIds = room.isHostDisconnected()
+                ? room.getViewerPeerIds()
+                : room.getAllPeerIds();
             Map<String, ClientSession> sessionsByPeerId = new HashMap<>();
             Set<Long> memberIds = new HashSet<>();
             for (String peerId : peerIds) {
                 sessionRegistry.findByPeerId(peerId).ifPresent(session -> {
                     sessionsByPeerId.put(peerId, session);
-                    memberIds.add(session.getMemberId());
+                    if (session.getMemberId() != null) {
+                        memberIds.add(session.getMemberId());
+                    }
                 });
             }
 
             Map<Long, String> memberNamesById = new HashMap<>();
-            memberRepository.findAllById(memberIds).forEach(member ->
-                memberNamesById.put(member.getId(), member.getName())
-            );
+            List<Member> members =
+                memberIds.isEmpty() ? List.of() : memberRepository.findAllById(memberIds);
+            if (members != null) {
+                members.forEach(member ->
+                    memberNamesById.put(member.getId(), member.getName())
+                );
+            }
 
             List<BroadcastParticipantResponseDTO> participants = peerIds.stream()
                 .map(peerId -> {

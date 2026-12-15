@@ -1,36 +1,10 @@
 package sevendwarfs.minty.minty.meeting.repository;
 
-import java.time.LocalDateTime;
-import java.util.List;
 import org.springframework.data.jpa.repository.JpaRepository;
-import org.springframework.data.jpa.repository.Query;
-import org.springframework.data.repository.query.Param;
 import sevendwarfs.minty.minty.meeting.entity.MeetingParticipant;
-import sevendwarfs.minty.minty.meeting.entity.MeetingStatus;
 
 /**
  * 회의 참여자 데이터를 저장하고 조회합니다.
  */
 public interface MeetingParticipantRepository extends JpaRepository<MeetingParticipant, Long> {
-
-    // 캘린더용: 회원이 주최하거나 참석하는 회의 중 기간에 걸친 것을 시작 시각 순으로 찾는다.
-    // 회의와 팝오버에 보여 줄 주최자·회의실을 함께 가져오고(join fetch), 제외할 상태(취소)의 회의는 뺀다.
-    // 외부 회의는 회의실이 없어서 회의실은 left join으로 가져온다.
-    @Query("""
-        select p from MeetingParticipant p
-        join fetch p.meeting m
-        join fetch m.host
-        left join fetch m.meetingRoom
-        where p.member.id = :memberId
-          and m.status <> :excludedStatus
-          and m.startAt < :end
-          and m.endAt > :start
-        order by m.startAt
-        """)
-    List<MeetingParticipant> findCalendar(
-        @Param("memberId") Long memberId,
-        @Param("excludedStatus") MeetingStatus excludedStatus,
-        @Param("start") LocalDateTime start,
-        @Param("end") LocalDateTime end
-    );
 }
