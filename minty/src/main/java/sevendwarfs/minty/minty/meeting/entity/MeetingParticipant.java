@@ -75,4 +75,9 @@ public class MeetingParticipant {
         this.role = role;
         this.inviteStatus = inviteStatus;
     }
+
+    // 초대에 응답한다 (수락 또는 거절)
+    public void respond(InviteStatus inviteStatus) {
+        this.inviteStatus = inviteStatus;
+    }
 }

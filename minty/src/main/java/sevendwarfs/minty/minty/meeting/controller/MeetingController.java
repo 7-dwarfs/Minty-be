@@ -6,6 +6,7 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -15,9 +16,11 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import sevendwarfs.minty.minty.common.dto.ApiResponse;
 import sevendwarfs.minty.minty.common.dto.ResponseMessage;
+import sevendwarfs.minty.minty.meeting.dto.InviteResponseRequestDTO;
 import sevendwarfs.minty.minty.meeting.dto.MeetingCreateRequestDTO;
 import sevendwarfs.minty.minty.meeting.dto.MeetingResponseDTO;
 import sevendwarfs.minty.minty.meeting.dto.MeetingUpdateRequestDTO;
+import sevendwarfs.minty.minty.meeting.service.MeetingInvitationService;
 import sevendwarfs.minty.minty.meeting.service.MeetingService;
 
 /**
@@ -30,12 +33,15 @@ import sevendwarfs.minty.minty.meeting.service.MeetingService;
 public class MeetingController {
 
     private final MeetingService meetingService;
+    private final MeetingInvitationService meetingInvitationService;
 
     @Operation(summary = "회의 예약")
     @PostMapping
     public ResponseEntity<ApiResponse<MeetingResponseDTO>> createMeeting(
-        @Valid @RequestBody MeetingCreateRequestDTO request) {
-        MeetingResponseDTO response = meetingService.createMeeting(request);
+        @Valid @RequestBody MeetingCreateRequestDTO request,
+        @AuthenticationPrincipal Long hostId //로그인 토큰(AuthenticationPrincipal 누가 요청했는지)
+    ) {
+        MeetingResponseDTO response = meetingService.createMeeting(request, hostId);
         return ResponseEntity.status(HttpStatus.CREATED)
             .body(ApiResponse.of(HttpStatus.CREATED, response, ResponseMessage.SUCCESS));
     }
@@ -43,7 +49,7 @@ public class MeetingController {
     @Operation(summary = "회의 수정")
     @PatchMapping("/{meetingId}")
     public ResponseEntity<ApiResponse<MeetingResponseDTO>> updateMeeting(
-        @PathVariable Long meetingId,
+        @PathVariable Long meetingId, // 주소 경로(URL 주소 안에 들어 있는 값을 꺼내서 메서드 인자로 받는 어노테이션)
         @Valid @RequestBody MeetingUpdateRequestDTO request) {
         MeetingResponseDTO response = meetingService.updateMeeting(meetingId, request);
         return ResponseEntity.ok(ApiResponse.of(HttpStatus.OK, response, ResponseMessage.SUCCESS));
@@ -54,5 +60,15 @@ public class MeetingController {
     public ResponseEntity<Void> cancelMeeting(@PathVariable Long meetingId) {
         meetingService.cancelMeeting(meetingId);
         return ResponseEntity.noContent().build();
+    }
+
+    @Operation(summary = "회의 초대 응답", description = "초대받은 회원이 대기 중인 초대를 수락하거나 거절합니다.")
+    @PatchMapping("/{meetingId}/invitation")
+    public ResponseEntity<ApiResponse<Void>> respondToInvitation(
+        @PathVariable Long meetingId,
+        @Valid @RequestBody InviteResponseRequestDTO request,
+        @AuthenticationPrincipal Long memberId) {
+        meetingInvitationService.respondToInvitation(meetingId, memberId, request.getStatus());
+        return ResponseEntity.ok(ApiResponse.of(HttpStatus.OK, null, ResponseMessage.SUCCESS));
     }
 }
