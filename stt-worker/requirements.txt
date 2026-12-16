@@ -8,3 +8,5 @@ ctranslate2>=4.9.2
 av>=11,<19
 fastapi
 uvicorn
+# UploadFile(파일 업로드)을 받으려면 필요합니다. 없으면 POST /transcriptions가 있는 app.py를 불러올 때 오류가 납니다.
+python-multipart

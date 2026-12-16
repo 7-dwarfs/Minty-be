@@ -1,22 +1,31 @@
 package sevendwarfs.minty.minty.meeting.service;
 
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.http.HttpStatus;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.web.server.ResponseStatusException;
 import sevendwarfs.minty.minty.meeting.dto.MeetingCreateRequestDTO;
+import sevendwarfs.minty.minty.meeting.dto.MeetingDetailResponseDTO;
+import sevendwarfs.minty.minty.meeting.dto.MeetingParticipantResponseDTO;
 import sevendwarfs.minty.minty.meeting.dto.MeetingResponseDTO;
+import sevendwarfs.minty.minty.meeting.dto.MeetingUpdateRequestDTO;
+import sevendwarfs.minty.minty.meeting.entity.InviteStatus;
 import sevendwarfs.minty.minty.meeting.entity.Meeting;
 import sevendwarfs.minty.minty.meeting.entity.MeetingParticipant;
 import sevendwarfs.minty.minty.meeting.entity.MeetingRoom;
+import sevendwarfs.minty.minty.meeting.entity.ParticipantRole;
 import sevendwarfs.minty.minty.meeting.exception.MeetingErrorCode;
 import sevendwarfs.minty.minty.meeting.repository.MeetingParticipantRepository;
 import sevendwarfs.minty.minty.meeting.repository.MeetingRepository;
@@ -28,8 +37,10 @@ import sevendwarfs.minty.minty.notification.service.NotificationService;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.groups.Tuple.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.BDDMockito.willThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
@@ -38,8 +49,12 @@ class MeetingServiceTest {
 
     private static final Long HOST_ID = 1L;
     private static final Long ROOM_ID = 10L;
+    private static final Long MEETING_ID = 100L;
+    private static final Long INVITEE_ID = 2L;
     private static final LocalDateTime START_AT = LocalDateTime.of(2026, 12, 20, 14, 0);
     private static final LocalDateTime END_AT = LocalDateTime.of(2026, 12, 20, 15, 0);
+    private static final LocalDateTime CREATED_AT = LocalDateTime.of(2026, 12, 16, 9, 30);
+    private static final String PAST_START_REASON = "회의 시작 시각은 현재 시각보다 빠를 수 없습니다.";
 
     @Mock
     private MeetingRepository meetingRepository;
@@ -143,6 +158,180 @@ class MeetingServiceTest {
         given(meetingRepository.existsOverlappingMeeting(ROOM_ID, START_AT, END_AT, null)).willReturn(true);
 
         assertRequestError(request, MeetingErrorCode.MEETING_ROOM_TIME_CONFLICT);
+    }
+
+    @Test
+    @DisplayName("주최자가 상세를 조회하면 회의 정보와 참여자 목록을 반환한다")
+    void getMeetingDetailByHost() {
+        Meeting meeting = savedRoomMeeting();
+        Member invitee = member(INVITEE_ID, "참여자");
+        given(meetingRepository.findById(MEETING_ID)).willReturn(Optional.of(meeting));
+        given(meetingParticipantRepository.findAllWithMemberByMeetingId(MEETING_ID)).willReturn(List.of(
+            participant(meeting, host, ParticipantRole.HOST, InviteStatus.ACCEPTED),
+            participant(meeting, invitee, ParticipantRole.ATTENDEE, InviteStatus.PENDING)));
+
+        MeetingDetailResponseDTO response = meetingService.getMeetingDetail(MEETING_ID, HOST_ID);
+
+        assertThat(response.getMeetingId()).isEqualTo(MEETING_ID);
+        assertThat(response.getTitle()).isEqualTo("주간 회의");
+        assertThat(response.getMeetingRoomId()).isEqualTo(ROOM_ID);
+        assertThat(response.getMeetingRoomName()).isEqualTo("회의실 A");
+        assertThat(response.getLocation()).isNull();
+        assertThat(response.getHostId()).isEqualTo(HOST_ID);
+        assertThat(response.getCreatedAt()).isEqualTo(CREATED_AT);
+        assertThat(response.getParticipants())
+            .extracting(MeetingParticipantResponseDTO::getMemberId, MeetingParticipantResponseDTO::getName,
+                MeetingParticipantResponseDTO::getRole, MeetingParticipantResponseDTO::getInviteStatus)
+            .containsExactly(
+                tuple(HOST_ID, "주최자", ParticipantRole.HOST, InviteStatus.ACCEPTED),
+                tuple(INVITEE_ID, "참여자", ParticipantRole.ATTENDEE, InviteStatus.PENDING));
+    }
+
+    @Test
+    @DisplayName("외부 회의 상세는 회의실 정보 없이 장소와 상세 위치를 반환한다")
+    void getExternalMeetingDetail() {
+        Meeting meeting = Meeting.builder().host(host).title("외부 회의").location("강남역 카페")
+            .locationDetail("2층").maxParticipants(4).startAt(START_AT).endAt(END_AT).build();
+        ReflectionTestUtils.setField(meeting, "id", MEETING_ID);
+        given(meetingRepository.findById(MEETING_ID)).willReturn(Optional.of(meeting));
+        given(meetingParticipantRepository.findAllWithMemberByMeetingId(MEETING_ID)).willReturn(List.of(
+            participant(meeting, host, ParticipantRole.HOST, InviteStatus.ACCEPTED)));
+
+        MeetingDetailResponseDTO response = meetingService.getMeetingDetail(MEETING_ID, HOST_ID);
+
+        assertThat(response.getMeetingRoomId()).isNull();
+        assertThat(response.getMeetingRoomName()).isNull();
+        assertThat(response.getLocation()).isEqualTo("강남역 카페");
+        assertThat(response.getLocationDetail()).isEqualTo("2층");
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = InviteStatus.class, names = {"PENDING", "ACCEPTED"})
+    @DisplayName("초대에 응답 대기 중이거나 수락한 참여자는 상세를 조회할 수 있다")
+    void getMeetingDetailByInvitee(InviteStatus inviteStatus) {
+        Meeting meeting = savedRoomMeeting();
+        Member invitee = member(INVITEE_ID, "참여자");
+        given(meetingRepository.findById(MEETING_ID)).willReturn(Optional.of(meeting));
+        given(meetingParticipantRepository.findAllWithMemberByMeetingId(MEETING_ID)).willReturn(List.of(
+            participant(meeting, host, ParticipantRole.HOST, InviteStatus.ACCEPTED),
+            participant(meeting, invitee, ParticipantRole.ATTENDEE, inviteStatus)));
+
+        MeetingDetailResponseDTO response = meetingService.getMeetingDetail(MEETING_ID, INVITEE_ID);
+
+        assertThat(response.getMeetingId()).isEqualTo(MEETING_ID);
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = InviteStatus.class, names = {"DECLINED", "CANCELED"})
+    @DisplayName("초대를 거절했거나 초대가 취소된 참여자가 상세를 조회하면 403을 반환한다")
+    void rejectsDeclinedOrCanceledInvitee(InviteStatus inviteStatus) {
+        Meeting meeting = savedRoomMeeting();
+        Member invitee = member(INVITEE_ID, "참여자");
+        given(meetingRepository.findById(MEETING_ID)).willReturn(Optional.of(meeting));
+        given(meetingParticipantRepository.findAllWithMemberByMeetingId(MEETING_ID)).willReturn(List.of(
+            participant(meeting, host, ParticipantRole.HOST, InviteStatus.ACCEPTED),
+            participant(meeting, invitee, ParticipantRole.ATTENDEE, inviteStatus)));
+
+        assertDetailError(INVITEE_ID, HttpStatus.FORBIDDEN, MeetingErrorCode.MEETING_ACCESS_DENIED.getMessage());
+    }
+
+    @Test
+    @DisplayName("참여자가 아닌 회원이 상세를 조회하면 403을 반환한다")
+    void rejectsNonParticipant() {
+        Meeting meeting = savedRoomMeeting();
+        given(meetingRepository.findById(MEETING_ID)).willReturn(Optional.of(meeting));
+        given(meetingParticipantRepository.findAllWithMemberByMeetingId(MEETING_ID)).willReturn(List.of(
+            participant(meeting, host, ParticipantRole.HOST, InviteStatus.ACCEPTED)));
+
+        assertDetailError(INVITEE_ID, HttpStatus.FORBIDDEN, MeetingErrorCode.MEETING_ACCESS_DENIED.getMessage());
+    }
+
+    @Test
+    @DisplayName("없는 회의의 상세를 조회하면 404를 반환한다")
+    void rejectsMissingMeeting() {
+        given(meetingRepository.findById(MEETING_ID)).willReturn(Optional.empty());
+
+        assertDetailError(HOST_ID, HttpStatus.NOT_FOUND, "회의를 찾을 수 없습니다.");
+        verify(meetingParticipantRepository, never()).findAllWithMemberByMeetingId(any());
+    }
+
+    @Test
+    @DisplayName("수정할 시작 시각이 지난 시간이면 400을 반환하고 회의를 바꾸지 않는다")
+    void rejectsUpdateToPastStartAt() {
+        Meeting meeting = savedRoomMeeting();
+        LocalDateTime pastStartAt = LocalDateTime.now().minusHours(1);
+        MeetingUpdateRequestDTO request = new MeetingUpdateRequestDTO();
+        request.setTitle("바뀐 회의");
+        request.setStartAt(pastStartAt);
+        given(meetingRepository.findById(MEETING_ID)).willReturn(Optional.of(meeting));
+        willThrow(new ResponseStatusException(HttpStatus.BAD_REQUEST, PAST_START_REASON))
+            .given(meetingCreateValidator).validateMeetingTime(pastStartAt, END_AT);
+
+        assertThatThrownBy(() -> meetingService.updateMeeting(MEETING_ID, request))
+            .isInstanceOfSatisfying(ResponseStatusException.class, exception -> {
+                assertThat(exception.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+                assertThat(exception.getReason()).isEqualTo(PAST_START_REASON);
+            });
+        assertThat(meeting.getStartAt()).isEqualTo(START_AT);
+        assertThat(meeting.getTitle()).isEqualTo("주간 회의");
+    }
+
+    @Test
+    @DisplayName("시작 시각을 바꾸면 지난 시간인지 검사한 뒤 수정한다")
+    void checksStartAtWhenUpdatingStartAt() {
+        Meeting meeting = savedRoomMeeting();
+        LocalDateTime newStartAt = START_AT.minusMinutes(30);
+        MeetingUpdateRequestDTO request = new MeetingUpdateRequestDTO();
+        request.setStartAt(newStartAt);
+        given(meetingRepository.findById(MEETING_ID)).willReturn(Optional.of(meeting));
+
+        MeetingResponseDTO response = meetingService.updateMeeting(MEETING_ID, request);
+
+        verify(meetingCreateValidator).validateMeetingTime(newStartAt, END_AT);
+        assertThat(response.getStartAt()).isEqualTo(newStartAt);
+    }
+
+    @Test
+    @DisplayName("시작 시각을 보내지 않은 수정은 지난 시간 검사를 하지 않는다")
+    void skipsStartAtCheckWithoutStartAt() {
+        Meeting meeting = savedRoomMeeting();
+        MeetingUpdateRequestDTO request = new MeetingUpdateRequestDTO();
+        request.setTitle("바뀐 회의");
+        given(meetingRepository.findById(MEETING_ID)).willReturn(Optional.of(meeting));
+
+        MeetingResponseDTO response = meetingService.updateMeeting(MEETING_ID, request);
+
+        verify(meetingCreateValidator, never()).validateMeetingTime(any(), any());
+        assertThat(response.getTitle()).isEqualTo("바뀐 회의");
+    }
+
+    private Meeting savedRoomMeeting() {
+        Meeting meeting = Meeting.builder().host(host).meetingRoom(meetingRoom).title("주간 회의")
+            .maxParticipants(4).startAt(START_AT).endAt(END_AT).build();
+        ReflectionTestUtils.setField(meeting, "id", MEETING_ID);
+        ReflectionTestUtils.setField(meeting, "createdAt", CREATED_AT);
+        return meeting;
+    }
+
+    private Member member(Long id, String name) {
+        Member member = Member.builder().provider(AuthProvider.KAKAO).providerId("member-" + id).name(name).build();
+        ReflectionTestUtils.setField(member, "id", id);
+        return member;
+    }
+
+    private MeetingParticipant participant(Meeting meeting, Member member, ParticipantRole role,
+                                           InviteStatus inviteStatus) {
+        return MeetingParticipant.builder().meeting(meeting).member(member).role(role).inviteStatus(inviteStatus)
+            .build();
+    }
+
+    // 상세 조회 예외의 상태와 문구를 확인한다
+    private void assertDetailError(Long memberId, HttpStatus status, String reason) {
+        assertThatThrownBy(() -> meetingService.getMeetingDetail(MEETING_ID, memberId))
+            .isInstanceOfSatisfying(ResponseStatusException.class, exception -> {
+                assertThat(exception.getStatusCode()).isEqualTo(status);
+                assertThat(exception.getReason()).isEqualTo(reason);
+            });
     }
 
     private MeetingCreateRequestDTO roomRequest(int maxParticipants) {

@@ -1,5 +1,6 @@
 package sevendwarfs.minty.minty.meeting.service;
 
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.stream.LongStream;
 import org.junit.jupiter.api.DisplayName;
@@ -36,6 +37,27 @@ class MeetingCreateValidatorTest {
     @DisplayName("초대한 사람이 없으면 호스트 1명만 세어 통과한다")
     void acceptsNoInvitees() {
         assertThatCode(() -> validator.validateParticipantLimit(1, null))
+            .doesNotThrowAnyException();
+    }
+
+    @Test
+    @DisplayName("시작 시각이 지난 시간이면 400을 반환한다")
+    void rejectsPastStartAt() {
+        LocalDateTime startAt = LocalDateTime.now().minusMinutes(1);
+
+        assertThatThrownBy(() -> validator.validateMeetingTime(startAt, startAt.plusHours(1)))
+            .isInstanceOfSatisfying(ResponseStatusException.class, exception -> {
+                assertThat(exception.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+                assertThat(exception.getReason()).isEqualTo("회의 시작 시각은 현재 시각보다 빠를 수 없습니다.");
+            });
+    }
+
+    @Test
+    @DisplayName("시작 시각이 앞으로의 시간이면 통과한다")
+    void acceptsFutureStartAt() {
+        LocalDateTime startAt = LocalDateTime.now().plusHours(1);
+
+        assertThatCode(() -> validator.validateMeetingTime(startAt, startAt.plusHours(1)))
             .doesNotThrowAnyException();
     }
 

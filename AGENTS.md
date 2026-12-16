@@ -4,6 +4,7 @@
 
 - 이 저장소는 회의 생성과 회의 기록·회의록 제공을 위한 백엔드 프로젝트다. 프론트엔드는 별도 프로젝트에서 관리한다.
 - 백엔드 프로젝트 경로는 `minty/`다. 현재 개발 환경과 의존성의 기준은 `README.md`와 `minty/build.gradle`이다.
+- 회의 녹음을 텍스트로 바꾸는 Python STT 워커는 `stt-worker/`다. Spring만 HTTP로 워커를 부른다.
 - 기능의 범위와 동작은 팀이 승인한 요구사항과 설계를 따른다. 노션의 담당 기능은 조사 자료를 발표하고 승인을 받은 뒤 개발을 시작하도록 되어 있다.
 
 ## 작업 원칙
@@ -32,6 +33,8 @@
 | --- | --- | --- |
 | [`docs/CONTRIBUTING.md`](docs/CONTRIBUTING.md) | 깃 컨벤션: 기능 ID와 작업 3단계, 이슈, 라벨, 브랜치, 커밋, PR, 리뷰, 병합, 노션 WBS 연결 | 이슈·브랜치·커밋·PR을 만들거나 검토하기 전 |
 | [`docs/CODE_CONVENTION.md`](docs/CODE_CONVENTION.md) | 코드 컨벤션: 이름, 패키지 구조, 계층별 책임, API·응답·예외 형식, 로그, 설정과 비밀값, 테스트 | `minty/`의 코드를 만들거나 바꾸기 전, 코드를 리뷰할 때 |
+| [`stt-worker/API.md`](stt-worker/API.md) | STT 워커 변환 API 계약: 엔드포인트, 요청·응답 필드, 상태의 뜻, Spring 상태와의 대응 | 워커 API를 고치거나 Spring에서 워커를 부르는 코드를 만들기 전 |
+| [`stt-worker/README.md`](stt-worker/README.md) | STT 워커 설치·실행 환경, Spring 설정 키 | 워커 실행 환경을 바꿀 때 |
 | [`.editorconfig`](.editorconfig) | 파일 형식: 인코딩, 줄바꿈, 파일 끝 빈 줄, 들여쓰기, Java 한 줄 길이 | 파일을 만들거나 고칠 때 |
 | [`.github/ISSUE_TEMPLATE/`](.github/ISSUE_TEMPLATE/), [`.github/pull_request_template.md`](.github/pull_request_template.md) | 이슈·PR 본문 양식 | 이슈·PR 본문을 쓸 때 |
 | [`.agents/skills/`](.agents/skills/) | 스킬 원본. Codex와 Gemini CLI는 이 폴더를, Claude Code는 복사본 `.claude/skills/`를 읽는다 | 작업을 시작할 때, 스킬을 고칠 때 |
