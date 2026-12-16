@@ -18,6 +18,7 @@ import lombok.Setter;
 @NoArgsConstructor
 public class MeetingCreateRequestDTO {
     static final int MAX_PARTICIPANTS = 10;
+    static final int MAX_AGENDA_LENGTH = 1000;
 
     // 내부 회의일 때 고른 사내 회의실 ID
     private Long meetingRoomId;
@@ -45,6 +46,7 @@ public class MeetingCreateRequestDTO {
     @Max(value = MAX_PARTICIPANTS, message = "최대 참여 인원은 주최자를 포함해 {value}명까지 설정할 수 있습니다.")
     private Integer maxParticipants;
 
+    @Size(max = MAX_AGENDA_LENGTH, message = "1,000자 이내로 입력해 주세요.")
     private String agenda;
 
     // TODO(#34): 초대할 참석자 목록 추가 (회원 엔티티 #42가 생긴 뒤)

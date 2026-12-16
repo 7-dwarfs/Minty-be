@@ -41,6 +41,8 @@ public class MeetingUpdateRequestDTO {
         message = "최대 참여 인원은 주최자를 포함해 {value}명까지 설정할 수 있습니다.")
     private Integer maxParticipants;
 
+    @Size(max = MeetingCreateRequestDTO.MAX_AGENDA_LENGTH,
+        message = "1,000자 이내로 입력해 주세요.")
     private String agenda;
 
     private EventColor eventColor;
