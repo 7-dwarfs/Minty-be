@@ -11,6 +11,8 @@ import sevendwarfs.minty.minty.member.dto.DepartmentOptionResponse;
 import sevendwarfs.minty.minty.member.dto.OrganizationOptionResponse;
 import sevendwarfs.minty.minty.member.dto.ProfileCreateRequest;
 import sevendwarfs.minty.minty.member.dto.ProfileCreateResponse;
+import sevendwarfs.minty.minty.member.dto.ProfileDetailResponse;
+import sevendwarfs.minty.minty.member.dto.ProfileUpdateRequest;
 import sevendwarfs.minty.minty.member.entity.Department;
 import sevendwarfs.minty.minty.member.entity.Member;
 import sevendwarfs.minty.minty.member.entity.MemberStatus;
@@ -37,6 +39,16 @@ public class MemberService {
             .filter(member -> member.getStatus() == MemberStatus.ACTIVE && member.getWithdrawnAt() == null)
             .map(MemberResponse::from)
             .orElseThrow(() -> new UsernameNotFoundException("활성 회원을 찾을 수 없습니다."));
+    }
+
+    public ProfileDetailResponse findMyProfile(Long memberId) {
+        if (memberId == null) {
+            throw new MemberProfileException(HttpStatus.UNAUTHORIZED, "UNAUTHORIZED");
+        }
+        Member member = memberRepository.findById(memberId)
+                .filter(found -> found.getStatus() == MemberStatus.ACTIVE && found.getWithdrawnAt() == null)
+                .orElseThrow(() -> new MemberProfileException(HttpStatus.NOT_FOUND, "MEMBER_NOT_FOUND"));
+        return ProfileDetailResponse.from(member);
     }
 
     public List<OrganizationOptionResponse> findOrganizations(String keyword) {
@@ -83,5 +95,35 @@ public class MemberService {
         member.updateProfile(member.getName(), member.getEmail(), request.getPhone(), organization,
                 department, request.getPosition(), member.getNickname());
         return ProfileCreateResponse.from(member);
+    }
+
+    @Transactional
+    public ProfileDetailResponse updateProfile(Long memberId, ProfileUpdateRequest request) {
+        if (memberId == null) {
+            throw new MemberProfileException(HttpStatus.UNAUTHORIZED, "UNAUTHORIZED");
+        }
+        Member member = memberRepository.findById(memberId)
+                .filter(found -> found.getStatus() == MemberStatus.ACTIVE && found.getWithdrawnAt() == null)
+                .orElseThrow(() -> new MemberProfileException(HttpStatus.NOT_FOUND, "MEMBER_NOT_FOUND"));
+
+        Department department = member.getDepartment();
+        if (request.isDepartmentProvided()) {
+            department = request.getDepartment() == null ? null : departmentRepository.findById(request.getDepartment())
+                    .orElseThrow(() -> new MemberProfileException(HttpStatus.NOT_FOUND, "DEPARTMENT_NOT_FOUND"));
+            if (department != null && (member.getOrganization() == null
+                    || !department.getOrganization().getId().equals(member.getOrganization().getId()))) {
+                throw new MemberProfileException(HttpStatus.BAD_REQUEST, "INVALID_DEPARTMENT");
+            }
+        }
+
+        member.updateProfile(
+                request.isNameProvided() ? request.getName() : member.getName(),
+                request.isEmailProvided() ? request.getEmail() : member.getEmail(),
+                request.isPhoneProvided() ? request.getPhone() : member.getPhone(),
+                member.getOrganization(),
+                department,
+                request.isPositionProvided() ? request.getPosition() : member.getJobTitle(),
+                request.isNicknameProvided() ? request.getNickname() : member.getNickname());
+        return ProfileDetailResponse.from(member);
     }
 }
