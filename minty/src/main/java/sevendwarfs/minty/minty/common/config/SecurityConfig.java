@@ -21,6 +21,7 @@ import sevendwarfs.minty.minty.common.security.jwt.JwtOAuthSuccessHandler;
 import sevendwarfs.minty.minty.common.security.jwt.JwtSecurityErrorResponse;
 import sevendwarfs.minty.minty.common.security.jwt.JwtTokenProvider;
 import sevendwarfs.minty.minty.common.security.jwt.OAuthPopupPage;
+import sevendwarfs.minty.minty.member.repository.MemberRepository;
 import java.util.List;
 
 @Configuration
@@ -29,6 +30,7 @@ public class SecurityConfig {
 
     private final AuthService authService;
     private final JwtTokenProvider jwtTokenProvider;
+    private final MemberRepository memberRepository;
 
     @Value("${frontend.origin:}")
     private String frontendOrigin;
@@ -75,7 +77,8 @@ public class SecurityConfig {
                     JwtSecurityErrorResponse.write(response, HttpStatus.UNAUTHORIZED, "UNAUTHORIZED"))
                 .accessDeniedHandler((request, response, exception) ->
                     JwtSecurityErrorResponse.write(response, HttpStatus.FORBIDDEN, "ACCESS_DENIED")))
-            .addFilterBefore(new JwtAuthenticationFilter(jwtTokenProvider), UsernamePasswordAuthenticationFilter.class);
+            .addFilterBefore(new JwtAuthenticationFilter(jwtTokenProvider, memberRepository),
+                UsernamePasswordAuthenticationFilter.class);
 
         return http.build();
     }

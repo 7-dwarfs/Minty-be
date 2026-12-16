@@ -18,6 +18,8 @@ public interface MemberRepository extends JpaRepository<Member, Long> {
 
     Optional<Member> findByProviderAndProviderId(AuthProvider provider, String providerId);
 
+    boolean existsByIdAndStatusAndWithdrawnAtIsNull(Long id, MemberStatus status);
+
     @Query("""
         select member
         from Member member
