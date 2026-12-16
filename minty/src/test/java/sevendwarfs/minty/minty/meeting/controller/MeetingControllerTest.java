@@ -52,7 +52,7 @@ class MeetingControllerTest {
     @Test
     @DisplayName("서비스가 409를 던지면 공통 응답 형식으로 상태 코드와 문구를 반환한다")
     void returnsServiceErrorReason() throws Exception {
-        given(meetingService.createMeeting(any()))
+        given(meetingService.createMeeting(any(), any()))
             .willThrow(new ResponseStatusException(HttpStatus.CONFLICT, CONFLICT_REASON));
 
         mockMvc.perform(post("/api/meetings")
