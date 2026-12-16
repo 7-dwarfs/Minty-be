@@ -20,6 +20,7 @@ import sevendwarfs.minty.minty.meeting.dto.MeetingCreateRequestDTO;
 import sevendwarfs.minty.minty.meeting.dto.MeetingDetailResponseDTO;
 import sevendwarfs.minty.minty.meeting.dto.MeetingParticipantResponseDTO;
 import sevendwarfs.minty.minty.meeting.dto.MeetingResponseDTO;
+import sevendwarfs.minty.minty.meeting.dto.MeetingUpdateRequestDTO;
 import sevendwarfs.minty.minty.meeting.entity.InviteStatus;
 import sevendwarfs.minty.minty.meeting.entity.Meeting;
 import sevendwarfs.minty.minty.meeting.entity.MeetingParticipant;
@@ -39,6 +40,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.groups.Tuple.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.BDDMockito.willThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
@@ -52,6 +54,7 @@ class MeetingServiceTest {
     private static final LocalDateTime START_AT = LocalDateTime.of(2026, 12, 20, 14, 0);
     private static final LocalDateTime END_AT = LocalDateTime.of(2026, 12, 20, 15, 0);
     private static final LocalDateTime CREATED_AT = LocalDateTime.of(2026, 12, 16, 9, 30);
+    private static final String PAST_START_REASON = "회의 시작 시각은 현재 시각보다 빠를 수 없습니다.";
 
     @Mock
     private MeetingRepository meetingRepository;
@@ -250,6 +253,56 @@ class MeetingServiceTest {
 
         assertDetailError(HOST_ID, HttpStatus.NOT_FOUND, "회의를 찾을 수 없습니다.");
         verify(meetingParticipantRepository, never()).findAllWithMemberByMeetingId(any());
+    }
+
+    @Test
+    @DisplayName("수정할 시작 시각이 지난 시간이면 400을 반환하고 회의를 바꾸지 않는다")
+    void rejectsUpdateToPastStartAt() {
+        Meeting meeting = savedRoomMeeting();
+        LocalDateTime pastStartAt = LocalDateTime.now().minusHours(1);
+        MeetingUpdateRequestDTO request = new MeetingUpdateRequestDTO();
+        request.setTitle("바뀐 회의");
+        request.setStartAt(pastStartAt);
+        given(meetingRepository.findById(MEETING_ID)).willReturn(Optional.of(meeting));
+        willThrow(new ResponseStatusException(HttpStatus.BAD_REQUEST, PAST_START_REASON))
+            .given(meetingCreateValidator).validateMeetingTime(pastStartAt, END_AT);
+
+        assertThatThrownBy(() -> meetingService.updateMeeting(MEETING_ID, request))
+            .isInstanceOfSatisfying(ResponseStatusException.class, exception -> {
+                assertThat(exception.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+                assertThat(exception.getReason()).isEqualTo(PAST_START_REASON);
+            });
+        assertThat(meeting.getStartAt()).isEqualTo(START_AT);
+        assertThat(meeting.getTitle()).isEqualTo("주간 회의");
+    }
+
+    @Test
+    @DisplayName("시작 시각을 바꾸면 지난 시간인지 검사한 뒤 수정한다")
+    void checksStartAtWhenUpdatingStartAt() {
+        Meeting meeting = savedRoomMeeting();
+        LocalDateTime newStartAt = START_AT.minusMinutes(30);
+        MeetingUpdateRequestDTO request = new MeetingUpdateRequestDTO();
+        request.setStartAt(newStartAt);
+        given(meetingRepository.findById(MEETING_ID)).willReturn(Optional.of(meeting));
+
+        MeetingResponseDTO response = meetingService.updateMeeting(MEETING_ID, request);
+
+        verify(meetingCreateValidator).validateMeetingTime(newStartAt, END_AT);
+        assertThat(response.getStartAt()).isEqualTo(newStartAt);
+    }
+
+    @Test
+    @DisplayName("시작 시각을 보내지 않은 수정은 지난 시간 검사를 하지 않는다")
+    void skipsStartAtCheckWithoutStartAt() {
+        Meeting meeting = savedRoomMeeting();
+        MeetingUpdateRequestDTO request = new MeetingUpdateRequestDTO();
+        request.setTitle("바뀐 회의");
+        given(meetingRepository.findById(MEETING_ID)).willReturn(Optional.of(meeting));
+
+        MeetingResponseDTO response = meetingService.updateMeeting(MEETING_ID, request);
+
+        verify(meetingCreateValidator, never()).validateMeetingTime(any(), any());
+        assertThat(response.getTitle()).isEqualTo("바뀐 회의");
     }
 
     private Meeting savedRoomMeeting() {
