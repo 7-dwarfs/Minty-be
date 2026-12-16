@@ -3,16 +3,21 @@ package sevendwarfs.minty.minty.member.controller;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import sevendwarfs.minty.minty.common.dto.ApiResponse;
 import sevendwarfs.minty.minty.common.dto.ResponseMessage;
 import sevendwarfs.minty.minty.member.dto.MemberResponse;
+import sevendwarfs.minty.minty.member.dto.ProfileCreateRequest;
+import sevendwarfs.minty.minty.member.dto.ProfileCreateResponse;
 import sevendwarfs.minty.minty.member.service.MemberService;
 
 /**
@@ -32,5 +37,15 @@ public class MemberController {
             @Parameter(hidden = true) @AuthenticationPrincipal Long memberId) {
         MemberResponse response = memberService.findMe(memberId);
         return ResponseEntity.ok(ApiResponse.of(HttpStatus.OK, response, ResponseMessage.SUCCESS));
+    }
+
+    @Operation(summary = "프로필 생성")
+    @PostMapping("/me/profile")
+    public ResponseEntity<ApiResponse<ProfileCreateResponse>> createProfile(
+            @Parameter(hidden = true) @AuthenticationPrincipal Long memberId,
+            @Valid @RequestBody ProfileCreateRequest request) {
+        ProfileCreateResponse response = memberService.createProfile(memberId, request);
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(ApiResponse.of(HttpStatus.CREATED, response, ResponseMessage.SUCCESS));
     }
 }
