@@ -192,6 +192,8 @@ main의 아키텍처 구조(README의 "아키텍처")에 있는 도메인 패키
 
 각 API의 경로와 필드는 노션 **API 명세서**가 기준입니다. 이 절은 모든 API가 함께 따르는 형식입니다. 구현한 API는 Swagger(`/swagger-ui.html`)로 확인합니다.
 
+내부 API인 STT 워커 변환 API는 노션 명세서가 아니라 [`stt-worker/API.md`](../stt-worker/API.md)가 기준이며, 응답을 `ApiResponse`로 감싸지 않습니다. FE가 아니라 Spring만 부르기 때문입니다.
+
 ### 주소와 메서드
 
 - 주소는 `/api/{복수 명사}/{id}/{하위 자원}`입니다. 주소에 동사를 넣지 않습니다(`/api/meetings/create` ✗).
