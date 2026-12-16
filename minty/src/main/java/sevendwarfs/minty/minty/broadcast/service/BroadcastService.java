@@ -16,6 +16,7 @@ import sevendwarfs.minty.minty.broadcast.dto.BroadcastJoinResponse;
 import sevendwarfs.minty.minty.broadcast.dto.BroadcastLeaveRequest;
 import sevendwarfs.minty.minty.broadcast.dto.BroadcastMediaStateRequestDTO;
 import sevendwarfs.minty.minty.broadcast.dto.BroadcastMediaStateResponseDTO;
+import sevendwarfs.minty.minty.broadcast.dto.BroadcastMeetingEndResponseDTO;
 import sevendwarfs.minty.minty.broadcast.dto.BroadcastParticipantResponseDTO;
 import sevendwarfs.minty.minty.broadcast.dto.BroadcastParticipantsResponseDTO;
 import sevendwarfs.minty.minty.broadcast.dto.BroadcastRoomInfoResponseDTO;
@@ -807,5 +808,42 @@ public class BroadcastService {
                 BroadcastJoinError.BROADCAST_INVALID_TOKEN);
             return false;
         }
+    }
+
+    public BroadcastMeetingEndResponseDTO endMeeting(Long meetingId, Long memberId) {
+
+       Meeting meeting = meetingAccessRepository.findMeetingWithHost(meetingId).orElseThrow(()-> new ResponseStatusException(HttpStatus.NOT_FOUND));
+
+       if(!meeting.getHost().getId().equals(memberId)) {
+           throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+       }
+
+       if(meeting.getBroadcastStartedAt()== null || meeting.getBroadcastEndedAt() != null || meeting.getStatus() == MeetingStatus.CANCELED) {
+           throw new ResponseStatusException(HttpStatus.CONFLICT);
+       }
+        LocalDateTime endedAt = LocalDateTime.now();
+        int updated = meetingAccessRepository.recordBroadcastEndedAtIfAbsent(
+            meetingId, endedAt, MeetingStatus.ENDED);
+        if (updated == 0) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT);
+        }
+        /*  세션 종료 처리 */
+        cancelHostGraceTimer(meetingId);
+        roomManager.removeRoom(meetingId).ifPresent(room -> {
+            sendParticipants(room.getViewerPeerIds(),
+                new BroadcastParticipantsResponseDTO(meetingId, 0, List.of()));
+
+            notifyBroadcastEnded(new BroadcastRoomManagingService.LeaveResult(
+                meetingId,
+                room.getHostPeerId(),
+                BroadcastRole.HOST,
+                room.getHostPeerId(),
+                room.getViewerPeerIds()
+            ));
+
+            room.getAllPeerIds().forEach(this::closeReplacedSession);
+        });
+
+        return new BroadcastMeetingEndResponseDTO(meetingId, endedAt, MeetingStatus.ENDED);
     }
 }
