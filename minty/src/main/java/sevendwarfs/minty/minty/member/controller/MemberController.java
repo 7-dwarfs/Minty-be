@@ -10,6 +10,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -18,6 +19,8 @@ import sevendwarfs.minty.minty.common.dto.ResponseMessage;
 import sevendwarfs.minty.minty.member.dto.MemberResponse;
 import sevendwarfs.minty.minty.member.dto.ProfileCreateRequest;
 import sevendwarfs.minty.minty.member.dto.ProfileCreateResponse;
+import sevendwarfs.minty.minty.member.dto.ProfileDetailResponse;
+import sevendwarfs.minty.minty.member.dto.ProfileUpdateRequest;
 import sevendwarfs.minty.minty.member.service.MemberService;
 
 /**
@@ -39,6 +42,14 @@ public class MemberController {
         return ResponseEntity.ok(ApiResponse.of(HttpStatus.OK, response, ResponseMessage.SUCCESS));
     }
 
+    @Operation(summary = "내 프로필 상세 조회", description = "로그인한 회원의 프로필과 소속·부서 정보를 조회합니다.")
+    @GetMapping("/me/profile")
+    public ResponseEntity<ApiResponse<ProfileDetailResponse>> findMyProfile(
+            @Parameter(hidden = true) @AuthenticationPrincipal Long memberId) {
+        ProfileDetailResponse response = memberService.findMyProfile(memberId);
+        return ResponseEntity.ok(ApiResponse.of(HttpStatus.OK, response, ResponseMessage.SUCCESS));
+    }
+
     @Operation(summary = "프로필 생성")
     @PostMapping("/me/profile")
     public ResponseEntity<ApiResponse<ProfileCreateResponse>> createProfile(
@@ -47,5 +58,14 @@ public class MemberController {
         ProfileCreateResponse response = memberService.createProfile(memberId, request);
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(ApiResponse.of(HttpStatus.CREATED, response, ResponseMessage.SUCCESS));
+    }
+
+    @Operation(summary = "프로필 수정", description = "프로필 항목을 수정합니다. 소속은 변경할 수 없습니다.")
+    @PutMapping("/me/profile")
+    public ResponseEntity<ApiResponse<ProfileDetailResponse>> updateProfile(
+            @Parameter(hidden = true) @AuthenticationPrincipal Long memberId,
+            @Valid @RequestBody ProfileUpdateRequest request) {
+        ProfileDetailResponse response = memberService.updateProfile(memberId, request);
+        return ResponseEntity.ok(ApiResponse.of(HttpStatus.OK, response, ResponseMessage.SUCCESS));
     }
 }
