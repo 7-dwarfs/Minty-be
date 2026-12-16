@@ -31,6 +31,10 @@ public class MinutesAccessService {
     private final MeetingMinutesMeetingRepository meetingRepository;
     private final MeetingMinutesParticipantRepository participantRepository;
 
+    public MeetingParticipant getAccessibleParticipant(Long meetingId, Long loginMemberId) {
+        return findAccessibleMeeting(meetingId, loginMemberId).loginParticipant();
+    }
+
     public AccessibleMeeting findAccessibleMeeting(Long meetingId, Long loginMemberId) {
         Meeting meeting = meetingRepository.findWithRoomById(meetingId)
                 .orElseThrow(() -> new MinutesException(MinutesErrorCode.MEETING_NOT_FOUND));
