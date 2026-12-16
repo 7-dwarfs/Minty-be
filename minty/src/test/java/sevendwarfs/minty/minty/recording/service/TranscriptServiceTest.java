@@ -1,6 +1,7 @@
 package sevendwarfs.minty.minty.recording.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -10,24 +11,33 @@ import static org.mockito.Mockito.when;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.springframework.http.HttpStatus;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.web.server.ResponseStatusException;
+import sevendwarfs.minty.minty.meeting.entity.Meeting;
+import sevendwarfs.minty.minty.member.entity.Member;
 import sevendwarfs.minty.minty.recording.entity.Recording;
 import sevendwarfs.minty.minty.recording.entity.Transcript;
 import sevendwarfs.minty.minty.recording.entity.TranscriptStatus;
 import sevendwarfs.minty.minty.recording.integration.SttJobResult;
 import sevendwarfs.minty.minty.recording.integration.SttJobStatus;
 import sevendwarfs.minty.minty.recording.integration.SttSegment;
+import sevendwarfs.minty.minty.recording.repository.RecordingMeetingAccessRepository;
 import sevendwarfs.minty.minty.recording.repository.RecordingRepository;
 import sevendwarfs.minty.minty.recording.repository.TranscriptRepository;
 
 class TranscriptServiceTest {
 
+    private static final Long MEETING_ID = 12L;
+    private static final Long HOST_ID = 1L;
+    private static final Long OTHER_MEMBER_ID = 2L;
     private static final Long TRANSCRIPT_ID = 300L;
 
     @TempDir
@@ -35,9 +45,11 @@ class TranscriptServiceTest {
 
     private final TranscriptRepository transcriptRepository = mock(TranscriptRepository.class);
     private final RecordingRepository recordingRepository = mock(RecordingRepository.class);
+    private final RecordingMeetingAccessRepository meetingAccessRepository =
+        mock(RecordingMeetingAccessRepository.class);
 
     private TranscriptService transcriptService() {
-        return new TranscriptService(transcriptRepository, recordingRepository,
+        return new TranscriptService(transcriptRepository, recordingRepository, meetingAccessRepository,
             new RecordingFileStorage(storageDir.toString()));
     }
 
@@ -139,6 +151,49 @@ class TranscriptServiceTest {
         assertThat(transcript.getRetryCount()).isZero();
     }
 
+    @Test
+    @DisplayName("호스트가 다시 변환하면 그 회의의 FAILED 전사가 PENDING으로 돌아간다")
+    void retryFailedTranscripts_success() throws IOException {
+        // given
+        Meeting meeting = meeting();
+        when(meetingAccessRepository.findMeetingWithHost(MEETING_ID)).thenReturn(Optional.of(meeting));
+        Transcript failed = transcript(recording(1L, "meeting-12/a.webm", new byte[] {1}));
+        failed.fail(LocalDateTime.now());
+        when(transcriptRepository.findAllByMeetingIdAndStatus(MEETING_ID, TranscriptStatus.FAILED))
+            .thenReturn(List.of(failed));
+
+        // when
+        transcriptService().retryFailedTranscripts(MEETING_ID, HOST_ID);
+
+        // then
+        assertThat(failed.getStatus()).isEqualTo(TranscriptStatus.PENDING);
+        assertThat(failed.getFailedAt()).isNull();
+    }
+
+    @Test
+    @DisplayName("다시 변환: 없는 회의 404, 주최자가 아니면 403, FAILED 전사가 없으면 409")
+    void retryFailedTranscripts_rejected() {
+        // given
+        Meeting meeting = meeting();
+        when(meetingAccessRepository.findMeetingWithHost(99L)).thenReturn(Optional.empty());
+        when(meetingAccessRepository.findMeetingWithHost(MEETING_ID)).thenReturn(Optional.of(meeting));
+        when(transcriptRepository.findAllByMeetingIdAndStatus(MEETING_ID, TranscriptStatus.FAILED))
+            .thenReturn(List.of());
+
+        // when & then
+        assertStatus(() -> transcriptService().retryFailedTranscripts(99L, HOST_ID), HttpStatus.NOT_FOUND);
+        assertStatus(() -> transcriptService().retryFailedTranscripts(MEETING_ID, OTHER_MEMBER_ID),
+            HttpStatus.FORBIDDEN);
+        assertStatus(() -> transcriptService().retryFailedTranscripts(MEETING_ID, HOST_ID), HttpStatus.CONFLICT);
+    }
+
+    private void assertStatus(Runnable call, HttpStatus expected) {
+        assertThatThrownBy(call::run)
+            .isInstanceOf(ResponseStatusException.class)
+            .extracting(exception -> ((ResponseStatusException) exception).getStatusCode())
+            .isEqualTo(expected);
+    }
+
     private List<Transcript> captureSaved() {
         List<Transcript> saved = new ArrayList<>();
         when(transcriptRepository.save(any(Transcript.class))).thenAnswer(invocation -> {
@@ -171,5 +226,13 @@ class TranscriptServiceTest {
         when(recording.getId()).thenReturn(id);
         when(recording.getFilePath()).thenReturn(filePath);
         return recording;
+    }
+
+    private Meeting meeting() {
+        Member host = mock(Member.class);
+        when(host.getId()).thenReturn(HOST_ID);
+        Meeting meeting = mock(Meeting.class);
+        when(meeting.getHost()).thenReturn(host);
+        return meeting;
     }
 }

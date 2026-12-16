@@ -9,13 +9,17 @@ import java.util.List;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+import sevendwarfs.minty.minty.meeting.entity.Meeting;
 import sevendwarfs.minty.minty.recording.entity.Recording;
 import sevendwarfs.minty.minty.recording.entity.Transcript;
 import sevendwarfs.minty.minty.recording.entity.TranscriptStatus;
 import sevendwarfs.minty.minty.recording.integration.SttJobResult;
 import sevendwarfs.minty.minty.recording.integration.SttSegment;
+import sevendwarfs.minty.minty.recording.repository.RecordingMeetingAccessRepository;
 import sevendwarfs.minty.minty.recording.repository.RecordingRepository;
 import sevendwarfs.minty.minty.recording.repository.TranscriptRepository;
 import tools.jackson.databind.json.JsonMapper;
@@ -33,6 +37,7 @@ public class TranscriptService {
 
     private final TranscriptRepository transcriptRepository;
     private final RecordingRepository recordingRepository;
+    private final RecordingMeetingAccessRepository meetingAccessRepository;
     private final RecordingFileStorage fileStorage;
     private final JsonMapper jsonMapper = JsonMapper.builder().build();
 
@@ -121,6 +126,29 @@ public class TranscriptService {
                     transcriptId, result.status(), transcript.getRetryCount(), transcript.getStatus());
             }
         }
+    }
+
+    /*
+     * 상한을 넘어 FAILED가 된 전사를 호스트가 다시 변환한다. 그 회의의 FAILED 전사만 PENDING으로 되돌리고,
+     * 실제로 보내는 일은 스케줄러가 한다. 되돌릴 전사가 없으면 지금 상태와 맞지 않는 요청이라 409다.
+     */
+    @Transactional
+    public void retryFailedTranscripts(Long meetingId, Long memberId) {
+        Meeting meeting = meetingAccessRepository.findMeetingWithHost(meetingId)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "회의를 찾을 수 없습니다."));
+
+        if (!meeting.getHost().getId().equals(memberId)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "회의 주최자만 다시 변환할 수 있습니다.");
+        }
+
+        List<Transcript> failedTranscripts =
+            transcriptRepository.findAllByMeetingIdAndStatus(meetingId, TranscriptStatus.FAILED);
+        if (failedTranscripts.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "다시 변환할 실패한 전사가 없습니다.");
+        }
+
+        failedTranscripts.forEach(Transcript::retryTranscription);
+        log.info("Failed transcripts queued again. meetingId={}, count={}", meetingId, failedTranscripts.size());
     }
 
     private Transcript findTranscript(Long transcriptId) {

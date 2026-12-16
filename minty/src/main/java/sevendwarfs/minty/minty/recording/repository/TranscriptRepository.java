@@ -3,6 +3,8 @@ package sevendwarfs.minty.minty.recording.repository;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import sevendwarfs.minty.minty.recording.entity.Transcript;
 import sevendwarfs.minty.minty.recording.entity.TranscriptStatus;
 
@@ -18,4 +20,16 @@ public interface TranscriptRepository extends JpaRepository<Transcript, Long> {
 
     List<Transcript> findAllByStatusOrderByIdAsc(TranscriptStatus status);
 
+    @Query("""
+        select t
+        from Transcript t
+        join t.recording r
+        where r.meeting.id = :meetingId
+          and t.status = :status
+        order by t.id
+        """)
+    List<Transcript> findAllByMeetingIdAndStatus(
+        @Param("meetingId") Long meetingId,
+        @Param("status") TranscriptStatus status
+    );
 }
