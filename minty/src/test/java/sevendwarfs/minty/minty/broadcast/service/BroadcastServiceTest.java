@@ -10,6 +10,7 @@ import org.springframework.web.server.ResponseStatusException;
 import sevendwarfs.minty.minty.broadcast.dto.BroadcastErrorResponse;
 import sevendwarfs.minty.minty.broadcast.dto.BroadcastJoinRequest;
 import sevendwarfs.minty.minty.broadcast.dto.BroadcastLeaveRequest;
+import sevendwarfs.minty.minty.broadcast.dto.BroadcastMeetingEndResponseDTO;
 import sevendwarfs.minty.minty.broadcast.dto.BroadcastMediaStateRequestDTO;
 import sevendwarfs.minty.minty.broadcast.dto.BroadcastMediaStateResponseDTO;
 import sevendwarfs.minty.minty.broadcast.dto.BroadcastParticipantResponseDTO;
@@ -90,7 +91,7 @@ class BroadcastServiceTest {
     }
 
     @Test
-    @DisplayName("한 시청자에게 종료 알림 전송이 실패해도 나머지 시청자에게는 보낸다")
+    @DisplayName("한 시청자에게 주최자 연결 끊김 알림 전송이 실패해도 나머지 시청자에게는 보낸다")
     void disconnect_notifyFailureIsIsolated() throws IOException {
         // given
         long meetingId = 1L;
@@ -113,8 +114,11 @@ class BroadcastServiceTest {
         broadcastService.disconnect(host);
 
         // then
-        verify(messageSender, times(2)).send(eq(viewer1), any());
-        verify(messageSender, times(2)).send(eq(viewer2), any());
+        // PEER_LEFT, MEDIA_STATE, PARTICIPANTS를 각 시청자에게 시도하고
+        // 유예 중이라 방은 닫히지 않는다.
+        verify(messageSender, times(3)).send(eq(viewer1), any());
+        verify(messageSender, times(3)).send(eq(viewer2), any());
+        assertThat(roomManager.findRoom(meetingId)).isPresent();
     }
 
     @Test
@@ -388,8 +392,8 @@ class BroadcastServiceTest {
     }
 
     @Test
-    @DisplayName("주최자가 나가면 남은 시청자에게 빈 목록과 0명을 전달한 뒤 방송 종료를 알린다")
-    void disconnectHost_clearsParticipantsBeforeEnding() throws IOException {
+    @DisplayName("주최자가 명시적으로 나가면 남은 시청자에게 빈 목록과 0명을 전달한 뒤 방송 종료를 알린다")
+    void leaveHost_clearsParticipantsBeforeEnding() throws IOException {
         // given
         ClientSession host = registerSession("host");
         ClientSession viewer = registerSession("viewer");
@@ -397,7 +401,7 @@ class BroadcastServiceTest {
         roomManager.joinViewer(1L, "viewer");
 
         // when
-        broadcastService.disconnect(host);
+        broadcastService.leave(host, new BroadcastLeaveRequest(1L));
 
         // then
         List<WebsocketEnvelope> messages = sentTo(viewer, 2);
@@ -553,6 +557,91 @@ class BroadcastServiceTest {
 
         // then
         verify(meetingAccessRepository).recordBroadcastStartedAtIfAbsent(eq(1L), any(LocalDateTime.class));
+    }
+
+    @Test
+    @DisplayName("주최자가 진행 중인 회의를 종료하면 종료 시각과 ENDED 상태를 반환한다")
+    void endMeeting_hostEndsStartedMeeting() {
+        // given
+        stubRoomMeeting(1L, 11L, MeetingStatus.IN_PROGRESS,
+            LocalDateTime.of(2026, 12, 15, 9, 0));
+        when(meetingAccessRepository.recordBroadcastEndedAtIfAbsent(
+            eq(1L), any(LocalDateTime.class), eq(MeetingStatus.ENDED)))
+            .thenReturn(1);
+
+        // when
+        BroadcastMeetingEndResponseDTO response = broadcastService.endMeeting(1L, 11L);
+
+        // then
+        assertThat(response.meetingId()).isEqualTo(1L);
+        assertThat(response.endedAt()).isNotNull();
+        assertThat(response.status()).isEqualTo(MeetingStatus.ENDED);
+        verify(meetingAccessRepository).recordBroadcastEndedAtIfAbsent(
+            eq(1L), any(LocalDateTime.class), eq(MeetingStatus.ENDED));
+    }
+
+    @Test
+    @DisplayName("주최자가 아니면 회의 종료에서 403을 받고 종료를 기록하지 않는다")
+    void endMeeting_nonHostForbidden() {
+        // given
+        stubRoomMeeting(1L, 11L, MeetingStatus.IN_PROGRESS,
+            LocalDateTime.of(2026, 12, 15, 9, 0));
+
+        // when & then
+        assertThatThrownBy(() -> broadcastService.endMeeting(1L, 22L))
+            .isInstanceOf(ResponseStatusException.class)
+            .extracting(exception -> ((ResponseStatusException) exception).getStatusCode())
+            .isEqualTo(HttpStatus.FORBIDDEN);
+        verify(meetingAccessRepository, never())
+            .recordBroadcastEndedAtIfAbsent(any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("아직 시작하지 않은 회의는 종료에서 409를 받는다")
+    void endMeeting_beforeStartConflict() {
+        // given
+        stubRoomMeeting(1L, 11L, MeetingStatus.SCHEDULED, null);
+        when(meetingAccessRepository.recordBroadcastEndedAtIfAbsent(
+            eq(1L), any(LocalDateTime.class), eq(MeetingStatus.ENDED)))
+            .thenReturn(0);
+
+        // when & then
+        assertThatThrownBy(() -> broadcastService.endMeeting(1L, 11L))
+            .isInstanceOf(ResponseStatusException.class)
+            .extracting(exception -> ((ResponseStatusException) exception).getStatusCode())
+            .isEqualTo(HttpStatus.CONFLICT);
+    }
+
+    @Test
+    @DisplayName("이미 종료된 회의는 종료에서 409를 받는다")
+    void endMeeting_alreadyEndedConflict() {
+        // given
+        stubRoomMeeting(1L, 11L, MeetingStatus.ENDED,
+            LocalDateTime.of(2026, 12, 15, 9, 0));
+        when(meetingAccessRepository.recordBroadcastEndedAtIfAbsent(
+            eq(1L), any(LocalDateTime.class), eq(MeetingStatus.ENDED)))
+            .thenReturn(0);
+
+        // when & then
+        assertThatThrownBy(() -> broadcastService.endMeeting(1L, 11L))
+            .isInstanceOf(ResponseStatusException.class)
+            .extracting(exception -> ((ResponseStatusException) exception).getStatusCode())
+            .isEqualTo(HttpStatus.CONFLICT);
+    }
+
+    @Test
+    @DisplayName("없는 회의는 종료에서 404를 받는다")
+    void endMeeting_meetingNotFound() {
+        // given
+        when(meetingAccessRepository.findMeetingWithHost(1L)).thenReturn(Optional.empty());
+
+        // when & then
+        assertThatThrownBy(() -> broadcastService.endMeeting(1L, 11L))
+            .isInstanceOf(ResponseStatusException.class)
+            .extracting(exception -> ((ResponseStatusException) exception).getStatusCode())
+            .isEqualTo(HttpStatus.NOT_FOUND);
+        verify(meetingAccessRepository, never())
+            .recordBroadcastEndedAtIfAbsent(any(), any(), any());
     }
 
     private void stubMembers(Set<Long> memberIds, Member... members) {

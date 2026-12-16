@@ -29,7 +29,7 @@
 
 | 설정 | 값 | 이유 |
 |---|---|---|
-| `charset` | `utf-8` | 한글 주석과 메시지가 깨지지 않게 합니다 |
+| `charset` | `utf-8` (`.ps1`만 `utf-8-bom`) | 한글 주석과 메시지가 깨지지 않게 합니다. Windows PowerShell 5.1은 BOM이 없는 스크립트를 CP949로 읽어서 `.ps1`에만 BOM을 붙입니다 |
 | `end_of_line` | `lf` (`.bat`만 `crlf`) | Windows와 macOS가 섞여도 줄바꿈 차이로 파일 전체가 바뀌지 않게 합니다. `.bat`은 `minty/.gitattributes`와 같게 둡니다 |
 | `insert_final_newline` | `true` | 파일 끝 빈 줄이 없으면 GitHub diff에 경고가 뜨고, 다음 사람이 줄을 추가할 때 마지막 줄까지 바뀐 것으로 보입니다 |
 | `trim_trailing_whitespace` | `true` (Markdown만 `false`) | 보이지 않는 공백 때문에 생기는 diff를 없앱니다. Markdown은 줄 끝 공백 두 칸이 줄바꿈이라 남깁니다 |

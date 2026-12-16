@@ -46,6 +46,16 @@ bin/
 .springBeans
 .sts4-cache/
 
+# Recording files (local storage; never commit real meeting audio)
+/storage/
+/minty/storage/
+*.webm
+
+# Python (stt-worker virtual environment and caches)
+.venv/
+__pycache__/
+*.pyc
+
 # Logs / operating system files
 logs/
 *.log
