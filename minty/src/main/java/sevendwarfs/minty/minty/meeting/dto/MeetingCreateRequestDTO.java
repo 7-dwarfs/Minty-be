@@ -5,6 +5,7 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 import java.time.LocalDateTime;
+import java.util.List;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
@@ -49,5 +50,5 @@ public class MeetingCreateRequestDTO {
     @Size(max = MAX_AGENDA_LENGTH, message = "1,000자 이내로 입력해 주세요.")
     private String agenda;
 
-    // TODO(#34): 초대할 참석자 목록 추가 (회원 엔티티 #42가 생긴 뒤)
+    private List<Long> participantIds;
 }
