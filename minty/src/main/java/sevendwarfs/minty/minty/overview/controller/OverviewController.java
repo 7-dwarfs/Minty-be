@@ -16,8 +16,10 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
 import sevendwarfs.minty.minty.common.dto.ApiResponse;
 import sevendwarfs.minty.minty.common.dto.ResponseMessage;
+import sevendwarfs.minty.minty.overview.dto.DashboardCardResponse;
 import sevendwarfs.minty.minty.overview.dto.MeetingOverviewResponse;
 import sevendwarfs.minty.minty.overview.dto.PageResponse;
 import sevendwarfs.minty.minty.overview.service.OverviewService;
@@ -65,11 +67,10 @@ public class OverviewController {
     }
 
 
-    private final OverviewService overviewService;
 
 
     @Operation(summary = "회의 카드 조회")
-    @GetMapping("/dashboard")
+    @GetMapping("/dashboard/card")
     public ResponseEntity<ApiResponse<List<DashboardCardResponse>>> findCardMeetings(
         @Parameter(hidden = true) @AuthenticationPrincipal Long memberId) {
         if (memberId == null) {
