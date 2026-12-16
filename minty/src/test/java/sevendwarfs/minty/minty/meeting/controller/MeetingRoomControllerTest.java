@@ -12,12 +12,14 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import sevendwarfs.minty.minty.common.dto.ResponseMessage;
 import sevendwarfs.minty.minty.common.security.jwt.JwtTokenProvider;
 import sevendwarfs.minty.minty.meeting.dto.MeetingRoomResponseDTO;
 import sevendwarfs.minty.minty.meeting.service.MeetingRoomService;
 
 import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -75,6 +77,21 @@ class MeetingRoomControllerTest {
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.data[0].id").value(2))
             .andExpect(jsonPath("$.data[0].available").value(false));
+    }
+
+    @Test
+    @DisplayName("시간 형식이 잘못되면 공통 응답 형식으로 400과 필드 이름을 반환한다")
+    void rejectsInvalidTimeFormat() throws Exception {
+        mockMvc.perform(get("/api/meeting-rooms")
+                .param("startAt", "abc")
+                .param("endAt", "2026-12-20T15:00:00")
+                .header(HttpHeaders.AUTHORIZATION, bearerToken))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.status").value(400))
+            .andExpect(jsonPath("$.message").value(ResponseMessage.FAILURE.getMessage()))
+            .andExpect(jsonPath("$.data.reason").value("요청 형식이 올바르지 않습니다."))
+            .andExpect(jsonPath("$.data.field").value("startAt"));
+        verifyNoInteractions(meetingRoomService);
     }
 
     @Test
