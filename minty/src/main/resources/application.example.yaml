@@ -32,3 +32,13 @@ recording:
 jwt:
   secret: ${JWT_SECRET:replace-with-at-least-32-character-secret}
   access-token-expiration: ${JWT_ACCESS_TOKEN_EXPIRATION:3600000}
+
+# STT 워커 실행·원격 접속 방법: stt-worker/README.md
+stt:
+  # fake: 워커 없이 가짜 결과로 개발합니다(기본값) / whisper: STT 워커(stt-worker/)를 부릅니다
+  client: ${STT_CLIENT:fake}
+  worker:
+    # 다른 PC의 워커를 쓰면 http://그-PC의-IP:9000
+    url: ${STT_WORKER_URL:http://localhost:9000}
+    # 워커에 보내는 HTTP 요청 한 번의 제한 시간입니다(변환 전체 시간이 아님)
+    timeout: ${STT_WORKER_TIMEOUT:5s}
