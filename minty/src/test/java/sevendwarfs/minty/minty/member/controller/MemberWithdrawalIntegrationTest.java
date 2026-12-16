@@ -54,8 +54,8 @@ class MemberWithdrawalIntegrationTest {
     }
 
     @Test
-    @DisplayName("인증된 회원은 개인정보를 유지한 채 탈퇴하고 기존 액세스 토큰은 차단된다")
-    void withdrawsMemberAndRejectsExistingToken() throws Exception {
+    @DisplayName("재인증 없이 기존 탈퇴 API를 호출하면 회원 상태를 유지한다")
+    void rejectsWithdrawalWithoutReauthentication() throws Exception {
         Organization organization = organizations.save(Organization.builder().name("민티").build());
         Department department = departments.save(Department.builder()
                 .organization(organization).name("개발팀").build());
@@ -71,22 +71,14 @@ class MemberWithdrawalIntegrationTest {
         String token = tokens.createAccessToken(member.getId());
 
         mvc.perform(delete("/api/users/me").header("Authorization", "Bearer " + token))
-                .andExpect(status().isNoContent());
+                .andExpect(status().isConflict());
 
-        Member withdrawn = members.findById(member.getId()).orElseThrow();
-        assertThat(withdrawn.getStatus()).isEqualTo(MemberStatus.WITHDRAWN);
-        assertThat(withdrawn.getWithdrawnAt()).isNotNull();
-        assertThat(withdrawn.getName()).isEqualTo("민트");
-        assertThat(withdrawn.getEmail()).isEqualTo("mint@example.com");
-        assertThat(withdrawn.getPhone()).isEqualTo("01012345678");
-        assertThat(withdrawn.getNickname()).isEqualTo("민트별명");
-        assertThat(withdrawn.getJobTitle()).isEqualTo("개발자");
-        assertThat(withdrawn.getProviderId()).startsWith("withdrawal-");
-        assertThat(withdrawn.getOrganization().getId()).isEqualTo(organization.getId());
-        assertThat(withdrawn.getDepartment().getId()).isEqualTo(department.getId());
+        Member unchanged = members.findById(member.getId()).orElseThrow();
+        assertThat(unchanged.getStatus()).isEqualTo(MemberStatus.ACTIVE);
+        assertThat(unchanged.getWithdrawnAt()).isNull();
 
         mvc.perform(get("/api/users/me").header("Authorization", "Bearer " + token))
-                .andExpect(status().isUnauthorized());
+                .andExpect(status().isOk());
     }
 
     @Test
