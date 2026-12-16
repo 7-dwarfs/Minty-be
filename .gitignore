@@ -51,6 +51,11 @@ bin/
 /minty/storage/
 *.webm
 
+# Python (stt-worker virtual environment and caches)
+.venv/
+__pycache__/
+*.pyc
+
 # Logs / operating system files
 logs/
 *.log
