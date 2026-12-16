@@ -51,6 +51,7 @@ class MeetingServiceTest {
     private static final Long INVITEE_ID = 2L;
     private static final LocalDateTime START_AT = LocalDateTime.of(2026, 12, 20, 14, 0);
     private static final LocalDateTime END_AT = LocalDateTime.of(2026, 12, 20, 15, 0);
+    private static final LocalDateTime CREATED_AT = LocalDateTime.of(2026, 12, 16, 9, 30);
 
     @Mock
     private MeetingRepository meetingRepository;
@@ -174,6 +175,7 @@ class MeetingServiceTest {
         assertThat(response.getMeetingRoomName()).isEqualTo("회의실 A");
         assertThat(response.getLocation()).isNull();
         assertThat(response.getHostId()).isEqualTo(HOST_ID);
+        assertThat(response.getCreatedAt()).isEqualTo(CREATED_AT);
         assertThat(response.getParticipants())
             .extracting(MeetingParticipantResponseDTO::getMemberId, MeetingParticipantResponseDTO::getName,
                 MeetingParticipantResponseDTO::getRole, MeetingParticipantResponseDTO::getInviteStatus)
@@ -254,6 +256,7 @@ class MeetingServiceTest {
         Meeting meeting = Meeting.builder().host(host).meetingRoom(meetingRoom).title("주간 회의")
             .maxParticipants(4).startAt(START_AT).endAt(END_AT).build();
         ReflectionTestUtils.setField(meeting, "id", MEETING_ID);
+        ReflectionTestUtils.setField(meeting, "createdAt", CREATED_AT);
         return meeting;
     }
 

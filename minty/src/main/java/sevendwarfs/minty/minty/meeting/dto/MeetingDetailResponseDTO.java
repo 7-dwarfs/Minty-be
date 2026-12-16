@@ -30,6 +30,7 @@ public class MeetingDetailResponseDTO {
     private final String location;         // 내부 회의면 null
     private final String locationDetail;
     private final Long hostId;
+    private final LocalDateTime createdAt; // 예약한 시각
     private final List<MeetingParticipantResponseDTO> participants;
 
     // 회의실과 참여자의 회원을 읽으므로 트랜잭션 안에서 부른다
@@ -58,6 +59,7 @@ public class MeetingDetailResponseDTO {
             meeting.getLocation(),
             meeting.getLocationDetail(),
             meeting.getHost().getId(),
+            meeting.getCreatedAt(),
             participants.stream()
                 .map(MeetingParticipantResponseDTO::from)
                 .toList()

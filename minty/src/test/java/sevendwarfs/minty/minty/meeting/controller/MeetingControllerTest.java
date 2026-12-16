@@ -110,6 +110,7 @@ class MeetingControllerTest {
         MeetingDetailResponseDTO response = new MeetingDetailResponseDTO(10L, "주간 회의",
             LocalDateTime.of(2026, 12, 20, 14, 0), LocalDateTime.of(2026, 12, 20, 15, 0),
             MeetingStatus.SCHEDULED, EventColor.GRAY, 4, "안건", 2L, "중회의실", null, null, 1L,
+            LocalDateTime.of(2026, 12, 16, 9, 30),
             List.of(new MeetingParticipantResponseDTO(1L, "주최자", ParticipantRole.HOST, InviteStatus.ACCEPTED),
                 new MeetingParticipantResponseDTO(2L, "참여자", ParticipantRole.ATTENDEE, InviteStatus.PENDING)));
         given(meetingService.getMeetingDetail(10L, 1L)).willReturn(response);
@@ -123,6 +124,7 @@ class MeetingControllerTest {
             .andExpect(jsonPath("$.data.meetingRoomName").value("중회의실"))
             .andExpect(jsonPath("$.data.location").value(nullValue()))
             .andExpect(jsonPath("$.data.hostId").value(1))
+            .andExpect(jsonPath("$.data.createdAt").value("2026-12-16T09:30:00"))
             .andExpect(jsonPath("$.data.participants[0].role").value("HOST"))
             .andExpect(jsonPath("$.data.participants[1].name").value("참여자"))
             .andExpect(jsonPath("$.data.participants[1].inviteStatus").value("PENDING"));
