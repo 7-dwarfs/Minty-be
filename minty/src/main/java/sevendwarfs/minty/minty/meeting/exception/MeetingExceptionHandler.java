@@ -8,6 +8,7 @@ import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.server.ResponseStatusException;
 import sevendwarfs.minty.minty.common.dto.ApiResponse;
 import sevendwarfs.minty.minty.common.dto.ResponseMessage;
@@ -49,6 +50,13 @@ public class MeetingExceptionHandler {
         HttpMessageNotReadableException exception) {
         log.debug("회의 요청 본문을 읽지 못했습니다.", exception);
         return failure(HttpStatus.BAD_REQUEST, INVALID_FORMAT_REASON, null);
+    }
+
+    // 주소 파라미터 값의 형식이 잘못된 요청 (날짜·숫자 변환 실패)
+    @ExceptionHandler(MethodArgumentTypeMismatchException.class)
+    public ResponseEntity<ApiResponse<MeetingErrorResponseDTO>> handleTypeMismatch(
+        MethodArgumentTypeMismatchException exception) {
+        return failure(HttpStatus.BAD_REQUEST, INVALID_FORMAT_REASON, exception.getName());
     }
 
     private ResponseEntity<ApiResponse<MeetingErrorResponseDTO>> failure(
