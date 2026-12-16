@@ -1,6 +1,7 @@
 package sevendwarfs.minty.minty.recording.repository;
 
 import java.time.LocalDateTime;
+import java.util.List;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -35,4 +36,18 @@ public interface RecordingRepository extends JpaRepository<Recording, Long> {
         where r.endedAt is null
         """)
     int markAllOpenEnded(@Param("endedAt") LocalDateTime endedAt);
+
+    // 끝났지만 아직 전사를 만들지 않은 녹음. 녹음은 끝나면 다시 이어 받지 않으므로 회의 종료를 기다리지 않는다.
+    @Query("""
+        select r
+        from Recording r
+        where r.endedAt is not null
+          and not exists (
+            select t.id
+            from Transcript t
+            where t.recording = r
+          )
+        order by r.id
+        """)
+    List<Recording> findAllEndedWithoutTranscript();
 }
