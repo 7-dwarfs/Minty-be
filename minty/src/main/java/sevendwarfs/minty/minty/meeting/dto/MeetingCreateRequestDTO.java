@@ -17,7 +17,7 @@ import lombok.Setter;
 @Setter
 @NoArgsConstructor
 public class MeetingCreateRequestDTO {
-    static final int MAX_PARTICIPANTS = 10;
+    static final int MAX_PARTICIPANTS = 15;
     static final int MAX_AGENDA_LENGTH = 1000;
 
     // 내부 회의일 때 고른 사내 회의실 ID
