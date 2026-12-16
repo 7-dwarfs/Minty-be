@@ -3,7 +3,7 @@
 회의 녹음을 텍스트로 바꾸는 Python 워커입니다. [faster-whisper](https://github.com/SYSTRAN/faster-whisper)로 GPU PC에서 돌립니다.
 FE는 워커를 부르지 않습니다. Spring(`minty/`)만 HTTP로 워커를 부릅니다.
 
-> 지금은 실행 환경만 있습니다. 서버를 켜면 모델을 불러오고 상태 확인 주소(`/health`)만 응답합니다. 변환 API는 STT 워커 작업 API 이슈에서 추가합니다.
+> 변환 API(요청·응답 형식, 상태, Spring 상태와의 대응)는 [API.md](API.md)에 있습니다. 이 문서는 설치와 실행만 다룹니다.
 
 ## 누가 무엇을 하나요
 

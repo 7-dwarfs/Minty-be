@@ -8,6 +8,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -18,6 +19,7 @@ import sevendwarfs.minty.minty.common.dto.ApiResponse;
 import sevendwarfs.minty.minty.common.dto.ResponseMessage;
 import sevendwarfs.minty.minty.meeting.dto.InviteResponseRequestDTO;
 import sevendwarfs.minty.minty.meeting.dto.MeetingCreateRequestDTO;
+import sevendwarfs.minty.minty.meeting.dto.MeetingDetailResponseDTO;
 import sevendwarfs.minty.minty.meeting.dto.MeetingResponseDTO;
 import sevendwarfs.minty.minty.meeting.dto.MeetingUpdateRequestDTO;
 import sevendwarfs.minty.minty.meeting.service.MeetingInvitationService;
@@ -44,6 +46,15 @@ public class MeetingController {
         MeetingResponseDTO response = meetingService.createMeeting(request, hostId);
         return ResponseEntity.status(HttpStatus.CREATED)
             .body(ApiResponse.of(HttpStatus.CREATED, response, ResponseMessage.SUCCESS));
+    }
+
+    @Operation(summary = "회의 상세 조회", description = "주최자와 초대에 응답 대기·수락한 참여자가 회의 정보와 참여자 목록을 조회합니다.")
+    @GetMapping("/{meetingId}")
+    public ResponseEntity<ApiResponse<MeetingDetailResponseDTO>> getMeetingDetail(
+        @PathVariable Long meetingId,
+        @AuthenticationPrincipal Long memberId) {
+        MeetingDetailResponseDTO response = meetingService.getMeetingDetail(meetingId, memberId);
+        return ResponseEntity.ok(ApiResponse.of(HttpStatus.OK, response, ResponseMessage.SUCCESS));
     }
 
     @Operation(summary = "회의 수정")
