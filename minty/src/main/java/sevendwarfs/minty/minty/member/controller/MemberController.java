@@ -3,6 +3,7 @@ package sevendwarfs.minty.minty.member.controller;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import java.util.List;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -10,14 +11,19 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import sevendwarfs.minty.minty.common.dto.ApiResponse;
 import sevendwarfs.minty.minty.common.dto.ResponseMessage;
+import sevendwarfs.minty.minty.member.dto.InviteeResponse;
 import sevendwarfs.minty.minty.member.dto.MemberResponse;
 import sevendwarfs.minty.minty.member.dto.ProfileCreateRequest;
 import sevendwarfs.minty.minty.member.dto.ProfileCreateResponse;
+import sevendwarfs.minty.minty.member.dto.ProfileDetailResponse;
+import sevendwarfs.minty.minty.member.dto.ProfileUpdateRequest;
 import sevendwarfs.minty.minty.member.service.MemberService;
 
 /**
@@ -39,6 +45,23 @@ public class MemberController {
         return ResponseEntity.ok(ApiResponse.of(HttpStatus.OK, response, ResponseMessage.SUCCESS));
     }
 
+    @Operation(summary = "회의 초대 대상 조회", description = "활성 회원을 이름 또는 이메일로 검색합니다.")
+    @GetMapping("/invitees")
+    public ResponseEntity<ApiResponse<List<InviteeResponse>>> findInvitees(
+            @Parameter(hidden = true) @AuthenticationPrincipal Long memberId,
+            @RequestParam(required = false) String keyword) {
+        List<InviteeResponse> response = memberService.findInvitees(memberId, keyword);
+        return ResponseEntity.ok(ApiResponse.of(HttpStatus.OK, response, ResponseMessage.SUCCESS));
+    }
+
+    @Operation(summary = "내 프로필 상세 조회", description = "로그인한 회원의 프로필과 소속·부서 정보를 조회합니다.")
+    @GetMapping("/me/profile")
+    public ResponseEntity<ApiResponse<ProfileDetailResponse>> findMyProfile(
+            @Parameter(hidden = true) @AuthenticationPrincipal Long memberId) {
+        ProfileDetailResponse response = memberService.findMyProfile(memberId);
+        return ResponseEntity.ok(ApiResponse.of(HttpStatus.OK, response, ResponseMessage.SUCCESS));
+    }
+
     @Operation(summary = "프로필 생성")
     @PostMapping("/me/profile")
     public ResponseEntity<ApiResponse<ProfileCreateResponse>> createProfile(
@@ -47,5 +70,14 @@ public class MemberController {
         ProfileCreateResponse response = memberService.createProfile(memberId, request);
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(ApiResponse.of(HttpStatus.CREATED, response, ResponseMessage.SUCCESS));
+    }
+
+    @Operation(summary = "프로필 수정", description = "프로필 항목을 수정합니다. 소속은 변경할 수 없습니다.")
+    @PutMapping("/me/profile")
+    public ResponseEntity<ApiResponse<ProfileDetailResponse>> updateProfile(
+            @Parameter(hidden = true) @AuthenticationPrincipal Long memberId,
+            @Valid @RequestBody ProfileUpdateRequest request) {
+        ProfileDetailResponse response = memberService.updateProfile(memberId, request);
+        return ResponseEntity.ok(ApiResponse.of(HttpStatus.OK, response, ResponseMessage.SUCCESS));
     }
 }
