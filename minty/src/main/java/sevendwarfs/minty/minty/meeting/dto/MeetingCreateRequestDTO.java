@@ -17,7 +17,7 @@ import lombok.Setter;
 @Getter
 @Setter
 @NoArgsConstructor
-public class MeetingCreateRequest {
+public class MeetingCreateRequestDTO {
     static final int MAX_PARTICIPANTS = 15;
     static final int MAX_AGENDA_LENGTH = 1000;
 

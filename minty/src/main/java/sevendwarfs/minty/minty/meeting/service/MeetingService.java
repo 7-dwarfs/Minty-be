@@ -13,9 +13,9 @@ import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
-import sevendwarfs.minty.minty.meeting.dto.MeetingCreateRequest;
-import sevendwarfs.minty.minty.meeting.dto.MeetingResponse;
-import sevendwarfs.minty.minty.meeting.dto.MeetingUpdateRequest;
+import sevendwarfs.minty.minty.meeting.dto.MeetingCreateRequestDTO;
+import sevendwarfs.minty.minty.meeting.dto.MeetingResponseDTO;
+import sevendwarfs.minty.minty.meeting.dto.MeetingUpdateRequestDTO;
 import sevendwarfs.minty.minty.meeting.entity.InviteStatus;
 import sevendwarfs.minty.minty.meeting.entity.Meeting;
 import sevendwarfs.minty.minty.meeting.entity.MeetingParticipant;
@@ -51,7 +51,7 @@ public class MeetingService {
     private final PlatformTransactionManager transactionManager;
 
     @Transactional
-    public MeetingResponse createMeeting(MeetingCreateRequest request, Long hostId) {
+    public MeetingResponseDTO createMeeting(MeetingCreateRequestDTO request, Long hostId) {
         meetingCreateValidator.validateMeetingTime(request.getStartAt(), request.getEndAt());
         meetingCreateValidator.validateParticipantLimit(request.getMaxParticipants(), request.getParticipantIds());
 
@@ -117,13 +117,13 @@ public class MeetingService {
             });
         }
 
-        return MeetingResponse.from(meeting);
+        return MeetingResponseDTO.from(meeting);
     }
 
     // 회의를 수정한다. 보내지 않은(null) 값은 바꾸지 않는다.
     // 조회한 엔티티의 값을 바꾸면 트랜잭션이 끝날 때 JPA가 UPDATE를 실행한다(변경 감지).
     @Transactional
-    public MeetingResponse updateMeeting(Long meetingId, MeetingUpdateRequest request) {
+    public MeetingResponseDTO updateMeeting(Long meetingId, MeetingUpdateRequestDTO request) {
         Meeting meeting = getMeeting(meetingId);
         // TODO(#42): 주최자나 참석자만 수정할 수 있게 권한 확인
         checkChangeable(meeting);
@@ -174,7 +174,7 @@ public class MeetingService {
             request.getEventColor()
         );
 
-        return MeetingResponse.from(meeting);
+        return MeetingResponseDTO.from(meeting);
     }
 
     // 회의를 취소한다. 행은 지우지 않고 상태만 CANCELED로 바꾼다.
