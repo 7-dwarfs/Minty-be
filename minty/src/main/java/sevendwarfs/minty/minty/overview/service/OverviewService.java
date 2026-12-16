@@ -1,7 +1,6 @@
 package sevendwarfs.minty.minty.overview.service;
 
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 //import sevendwarfs.minty.minty.common.exception.BusinessException;
 //import sevendwarfs.minty.minty.common.exception.CommonErrorCode;
@@ -17,7 +16,6 @@ import sevendwarfs.minty.minty.minutes.entity.MinutesStatus;
 import sevendwarfs.minty.minty.minutes.repository.MinutesRepository;
 import sevendwarfs.minty.minty.overview.dto.DashboardCardResponse;
 import org.springframework.transaction.annotation.Transactional;
-import sevendwarfs.minty.minty.overview.dto.MeetingOverviewResponse;
 
 import java.util.Comparator;
 import java.util.List;

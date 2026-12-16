@@ -14,7 +14,6 @@ import org.springframework.web.server.ResponseStatusException;
 import sevendwarfs.minty.minty.common.dto.ApiResponse;
 import sevendwarfs.minty.minty.common.dto.ResponseMessage;
 import sevendwarfs.minty.minty.overview.dto.DashboardCardResponse;
-import sevendwarfs.minty.minty.overview.dto.MeetingOverviewResponse;
 import sevendwarfs.minty.minty.overview.service.OverviewService;
 
 import java.util.List;
