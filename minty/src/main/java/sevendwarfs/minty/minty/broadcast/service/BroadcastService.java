@@ -818,7 +818,7 @@ public class BroadcastService {
            throw new ResponseStatusException(HttpStatus.FORBIDDEN);
        }
 
-       if(meeting.getBroadcastStartedAt()== null || meeting.getBroadcastEndedAt() != null) {
+       if(meeting.getBroadcastStartedAt()== null || meeting.getBroadcastEndedAt() != null || meeting.getStatus() == MeetingStatus.CANCELED) {
            throw new ResponseStatusException(HttpStatus.CONFLICT);
        }
         LocalDateTime endedAt = LocalDateTime.now();

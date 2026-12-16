@@ -76,7 +76,7 @@ public interface BroadcastMeetingAccessRepository    extends JpaRepository<Meeti
         """)
     int recordBroadcastEndedAtIfAbsent(
         @Param("meetingId") Long meetingId,
-        @Param("broadcastStartedAt") LocalDateTime broadcastEndedAt,
+        @Param("broadcastEndedAt") LocalDateTime broadcastEndedAt,
         @Param("status") MeetingStatus status
     );
 }
