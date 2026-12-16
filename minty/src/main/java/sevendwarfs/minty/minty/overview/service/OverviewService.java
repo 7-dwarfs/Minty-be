@@ -40,7 +40,7 @@ private final Long TEMP_MEMBER_ID= 1L;
 
     // 같은 회사 회원이 참여자로 있는 회의 (로그인 회원이 거절했거나 초대받지 않은 회의도 보인다)
     public PageResponse<MeetingOverviewResponse> findMeetings(Long memberId, Pageable pageable, OverviewSort sort,
-            boolean absentOnly) {
+            boolean absentOnly, String keyword) {
 
         Long organizationId = memberRepository.findById(memberId)
             .map(Member::getOrganization)
@@ -51,20 +51,20 @@ private final Long TEMP_MEMBER_ID= 1L;
         }
 
         OverviewMeetingCondition condition =
-                OverviewMeetingCondition.organization(organizationId, memberId, absentOnly, sort);
+                OverviewMeetingCondition.organization(organizationId, memberId, absentOnly, sort, keyword);
         return toPageResponse(memberId, overviewMeetingRepository.findAllOverviewRows(condition, pageable));
     }
 
     // 로그인 회원이 개설했거나 초대를 수락한 회의. 미참석 필터를 켜면 0건이다.
     public PageResponse<MeetingOverviewResponse> findMyMeetings(Long id, Pageable pageable, OverviewSort sort,
-            boolean absentOnly) {
-        OverviewMeetingCondition condition = OverviewMeetingCondition.mine(id, absentOnly, sort);
+            boolean absentOnly, String keyword) {
+        OverviewMeetingCondition condition = OverviewMeetingCondition.mine(id, absentOnly, sort, keyword);
         return toPageResponse(id, overviewMeetingRepository.findAllOverviewRows(condition, pageable));
     }
 
     // TODO(#66): 공통 예외(BusinessException)가 생기면 회원이 없거나 부서가 없을 때 예외로 바꿉니다.
     public PageResponse<MeetingOverviewResponse> findDepartmentMeetings(Long id, Pageable pageable,
-            OverviewSort sort, boolean absentOnly) {
+            OverviewSort sort, boolean absentOnly, String keyword) {
         Long myDepartmentId = memberRepository.findById(id)
             .map(Member::getDepartment)
             .map(Department::getId)
@@ -74,7 +74,7 @@ private final Long TEMP_MEMBER_ID= 1L;
         }
 
         OverviewMeetingCondition condition =
-                OverviewMeetingCondition.department(myDepartmentId, id, absentOnly, sort);
+                OverviewMeetingCondition.department(myDepartmentId, id, absentOnly, sort, keyword);
         return toPageResponse(id, overviewMeetingRepository.findAllOverviewRows(condition, pageable));
     }
 

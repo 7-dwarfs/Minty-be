@@ -72,7 +72,7 @@ class OverviewControllerTest {
                         ParticipantRole.HOST),
                 MeetingOverviewResponse.from(meeting(11L, null, "카페 나무", MeetingStatus.ENDED),
                         MinutesStatus.COMPLETED, null)), PageRequest.of(0, 2), 3));
-        given(overviewService.findMeetings(MEMBER_ID, PageRequest.of(0, 2), OverviewSort.DEFAULT, false))
+        given(overviewService.findMeetings(MEMBER_ID, PageRequest.of(0, 2), OverviewSort.DEFAULT, false, null))
                 .willReturn(page);
 
         // when & then
@@ -104,9 +104,9 @@ class OverviewControllerTest {
         // given
         OverviewSort sort = new OverviewSort(key, sortDirection);
         PageRequest pageable = PageRequest.of(1, 5);
-        given(overviewService.findMeetings(anyLong(), any(), any(), anyBoolean())).willReturn(emptyPage());
-        given(overviewService.findMyMeetings(anyLong(), any(), any(), anyBoolean())).willReturn(emptyPage());
-        given(overviewService.findDepartmentMeetings(anyLong(), any(), any(), anyBoolean()))
+        given(overviewService.findMeetings(anyLong(), any(), any(), anyBoolean(), any())).willReturn(emptyPage());
+        given(overviewService.findMyMeetings(anyLong(), any(), any(), anyBoolean(), any())).willReturn(emptyPage());
+        given(overviewService.findDepartmentMeetings(anyLong(), any(), any(), anyBoolean(), any()))
                 .willReturn(emptyPage());
 
         // when
@@ -117,9 +117,33 @@ class OverviewControllerTest {
         }
 
         // then
-        verify(overviewService).findMeetings(MEMBER_ID, pageable, sort, true);
-        verify(overviewService).findMyMeetings(MEMBER_ID, pageable, sort, true);
-        verify(overviewService).findDepartmentMeetings(MEMBER_ID, pageable, sort, true);
+        verify(overviewService).findMeetings(MEMBER_ID, pageable, sort, true, null);
+        verify(overviewService).findMyMeetings(MEMBER_ID, pageable, sort, true, null);
+        verify(overviewService).findDepartmentMeetings(MEMBER_ID, pageable, sort, true, null);
+    }
+
+    @Test
+    @DisplayName("keyword는 세 경로 모두 받은 값 그대로 서비스에 넘기고, 공백 정리는 조회 조건에서 한다")
+    void findMeetings_keyword() throws Exception {
+        // given
+        String keyword = "  100% a_b 회고  ";
+        given(overviewService.findMeetings(anyLong(), any(), any(), anyBoolean(), any())).willReturn(emptyPage());
+        given(overviewService.findMyMeetings(anyLong(), any(), any(), anyBoolean(), any())).willReturn(emptyPage());
+        given(overviewService.findDepartmentMeetings(anyLong(), any(), any(), anyBoolean(), any()))
+                .willReturn(emptyPage());
+
+        // when
+        for (String path : List.of("/api/overview", "/api/overview/me", "/api/overview/department")) {
+            mockMvc.perform(authorized(get(path).param("page", "0").param("size", "10")
+                            .param("keyword", keyword)))
+                    .andExpect(status().isOk());
+        }
+
+        // then
+        PageRequest pageable = PageRequest.of(0, 10);
+        verify(overviewService).findMeetings(MEMBER_ID, pageable, OverviewSort.DEFAULT, false, keyword);
+        verify(overviewService).findMyMeetings(MEMBER_ID, pageable, OverviewSort.DEFAULT, false, keyword);
+        verify(overviewService).findDepartmentMeetings(MEMBER_ID, pageable, OverviewSort.DEFAULT, false, keyword);
     }
 
     static Stream<Arguments> sortParameters() {
@@ -133,10 +157,10 @@ class OverviewControllerTest {
     }
 
     @Test
-    @DisplayName("정렬·필터 쿼리를 생략하면 기본 순서와 absentOnly=false로 부른다")
+    @DisplayName("정렬·필터·검색 쿼리를 생략하면 기본 순서, absentOnly=false, keyword 없음으로 부른다")
     void findMyMeetings_defaults() throws Exception {
         // given
-        given(overviewService.findMyMeetings(anyLong(), any(), any(), anyBoolean())).willReturn(emptyPage());
+        given(overviewService.findMyMeetings(anyLong(), any(), any(), anyBoolean(), any())).willReturn(emptyPage());
 
         // when
         mockMvc.perform(authorized(get("/api/overview/me").param("page", "0").param("size", "10")))
@@ -145,7 +169,7 @@ class OverviewControllerTest {
                 .andExpect(jsonPath("$.data.totalPages").value(0));
 
         // then
-        verify(overviewService).findMyMeetings(MEMBER_ID, PageRequest.of(0, 10), OverviewSort.DEFAULT, false);
+        verify(overviewService).findMyMeetings(MEMBER_ID, PageRequest.of(0, 10), OverviewSort.DEFAULT, false, null);
     }
 
     @ParameterizedTest(name = "{0}")

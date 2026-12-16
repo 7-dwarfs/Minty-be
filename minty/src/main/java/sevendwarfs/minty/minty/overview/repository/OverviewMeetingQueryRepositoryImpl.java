@@ -22,6 +22,7 @@ import sevendwarfs.minty.minty.overview.dto.OverviewSortDirection;
  * - 로그인 회원의 참여자 행(회의·회원 유일 키)과 회의록(회의당 하나)은 left join이라 행이 늘지 않고,
  *   회의실은 fetch join이라 페이지의 회의마다 추가 조회(N+1)를 하지 않습니다.
  * - 정렬과 미참석 필터의 내 역할 식은 서비스의 내 역할 규칙(개설한 호스트 → 수락한 참여자 → 없음)과 같습니다.
+ * - 검색어는 탭 범위와 함께 거는 조건이라 다른 회사 회의는 나오지 않고, 참여자는 exists로 찾아 회의가 겹치지 않습니다.
  */
 @RequiredArgsConstructor
 public class OverviewMeetingQueryRepositoryImpl implements OverviewMeetingQueryRepository {
@@ -76,6 +77,18 @@ public class OverviewMeetingQueryRepositoryImpl implements OverviewMeetingQueryR
     // 장소 표시 문자열: 사내 회의실이면 회의실 이름, 외부 장소면 장소 이름 (DB CHECK로 둘 중 하나만 있다)
     private static final String PLACE = "coalesce(r.name, m.location)";
 
+    // 검색: 회의명, 개설한 회원 이름, 초대를 수락한 참여자 이름 중 하나에 검색어가 들어 있는 회의 (대소문자 무시).
+    // 이름은 로그인 회원과 같은 회사 회원만 찾아 다른 회사 사람의 참여 여부가 드러나지 않게 한다.
+    private static final char LIKE_ESCAPE = '!';
+    private static final String CONTAINS_KEYWORD = " like lower(:keyword) escape '" + LIKE_ESCAPE + "'";
+    private static final String MY_ORGANIZATION = "(select v.organization.id from Member v where v.id = :memberId)";
+    private static final String MATCHES_KEYWORD = "(lower(m.title)" + CONTAINS_KEYWORD
+            + " or (m.host.organization.id = " + MY_ORGANIZATION + " and lower(m.host.name)" + CONTAINS_KEYWORD + ")"
+            + " or exists (select kp.id from MeetingParticipant kp where kp.meeting = m"
+            + " and kp.inviteStatus = " + literal(InviteStatus.ACCEPTED)
+            + " and kp.member.organization.id = " + MY_ORGANIZATION
+            + " and lower(kp.member.name)" + CONTAINS_KEYWORD + "))";
+
     private final EntityManager entityManager;
 
     @Override
@@ -111,6 +124,9 @@ public class OverviewMeetingQueryRepositoryImpl implements OverviewMeetingQueryR
             where.append(" and m.host.id <> :memberId and (mp.inviteStatus is null or mp.inviteStatus <> ")
                     .append(literal(InviteStatus.ACCEPTED)).append(")");
         }
+        if (condition.keyword() != null) {
+            where.append(" and ").append(MATCHES_KEYWORD);
+        }
         return where.toString();
     }
 
@@ -142,7 +158,16 @@ public class OverviewMeetingQueryRepositoryImpl implements OverviewMeetingQueryR
         if (condition.scope() != OverviewMeetingCondition.Scope.MINE) {
             query.setParameter("scopeId", condition.scopeId());
         }
+        if (condition.keyword() != null) {
+            query.setParameter("keyword", "%" + escapeLike(condition.keyword()) + "%");
+        }
         return query;
+    }
+
+    // 검색어 속 %, _와 이스케이프 문자를 글자 그대로 찾도록 이스케이프 문자를 앞에 붙인다.
+    private static String escapeLike(String keyword) {
+        String escape = String.valueOf(LIKE_ESCAPE);
+        return keyword.replace(escape, escape + escape).replace("%", escape + "%").replace("_", escape + "_");
     }
 
     private static OverviewMeetingRow toRow(Object[] row) {

@@ -97,7 +97,7 @@ class OverviewServiceTest {
     void findMeetings_defaultOrder() {
         // when
         PageResponse<MeetingOverviewResponse> response =
-                overviewService.findMeetings(fixture.me(), whole(), OverviewSort.DEFAULT, false);
+                overviewService.findMeetings(fixture.me(), whole(), OverviewSort.DEFAULT, false, null);
 
         // then
         assertThat(keys(response)).containsExactlyElementsOf(DEFAULT_ORDER);
@@ -109,7 +109,7 @@ class OverviewServiceTest {
     void findMeetings_defaultOrderGroups() {
         // when
         PageResponse<MeetingOverviewResponse> response =
-                overviewService.findMeetings(fixture.me(), whole(), OverviewSort.DEFAULT, false);
+                overviewService.findMeetings(fixture.me(), whole(), OverviewSort.DEFAULT, false, null);
         List<MeetingOverviewResponse> meetings = response.getContent();
         List<String> keys = keys(response);
 
@@ -136,7 +136,7 @@ class OverviewServiceTest {
         List<List<String>> pages = new ArrayList<>();
         for (int page = 0; page < 4; page++) {
             PageResponse<MeetingOverviewResponse> response = overviewService.findMeetings(fixture.me(),
-                    PageRequest.of(page, SMALL_PAGE_SIZE), OverviewSort.DEFAULT, false);
+                    PageRequest.of(page, SMALL_PAGE_SIZE), OverviewSort.DEFAULT, false, null);
             assertThat(response.getTotalElements()).isEqualTo(DEFAULT_ORDER.size());
             pages.add(keys(response));
         }
@@ -154,9 +154,9 @@ class OverviewServiceTest {
     void findMeetings_myRole() {
         // when
         Map<String, ParticipantRole> myRoles = roles(
-                overviewService.findMeetings(fixture.me(), whole(), OverviewSort.DEFAULT, false));
+                overviewService.findMeetings(fixture.me(), whole(), OverviewSort.DEFAULT, false, null));
         Map<String, ParticipantRole> mateRoles = roles(
-                overviewService.findMeetings(fixture.mate(), whole(), OverviewSort.DEFAULT, false));
+                overviewService.findMeetings(fixture.mate(), whole(), OverviewSort.DEFAULT, false, null));
 
         // then
         Map<String, ParticipantRole> expectedMine = new HashMap<>();
@@ -193,7 +193,7 @@ class OverviewServiceTest {
     void findMyMeetings_hostOrAccepted() {
         // when
         PageResponse<MeetingOverviewResponse> response =
-                overviewService.findMyMeetings(fixture.me(), whole(), OverviewSort.DEFAULT, false);
+                overviewService.findMyMeetings(fixture.me(), whole(), OverviewSort.DEFAULT, false, null);
 
         // then
         assertThat(keys(response)).containsExactlyElementsOf(filter(DEFAULT_ORDER, MINE::contains));
@@ -206,7 +206,7 @@ class OverviewServiceTest {
     void findDepartmentMeetings_scope() {
         // when
         PageResponse<MeetingOverviewResponse> response =
-                overviewService.findDepartmentMeetings(fixture.me(), whole(), OverviewSort.DEFAULT, false);
+                overviewService.findDepartmentMeetings(fixture.me(), whole(), OverviewSort.DEFAULT, false, null);
 
         // then
         assertThat(keys(response)).containsExactlyElementsOf(
@@ -218,11 +218,12 @@ class OverviewServiceTest {
     @DisplayName("다른 회사 회원은 자기 회사 회의만 보고 세 탭이 같다")
     void findMeetings_otherOrganization() {
         // when
-        List<String> all = keys(overviewService.findMeetings(fixture.outsider(), whole(), OverviewSort.DEFAULT, false));
+        List<String> all = keys(
+                overviewService.findMeetings(fixture.outsider(), whole(), OverviewSort.DEFAULT, false, null));
         List<String> mine = keys(
-                overviewService.findMyMeetings(fixture.outsider(), whole(), OverviewSort.DEFAULT, false));
+                overviewService.findMyMeetings(fixture.outsider(), whole(), OverviewSort.DEFAULT, false, null));
         List<String> department = keys(
-                overviewService.findDepartmentMeetings(fixture.outsider(), whole(), OverviewSort.DEFAULT, false));
+                overviewService.findDepartmentMeetings(fixture.outsider(), whole(), OverviewSort.DEFAULT, false, null));
 
         // then
         assertThat(all).containsExactly("X1");
@@ -235,11 +236,12 @@ class OverviewServiceTest {
     void findMeetings_withoutScope() {
         // when
         PageResponse<MeetingOverviewResponse> noOrganization =
-                overviewService.findMeetings(fixture.noOrganization(), whole(), OverviewSort.DEFAULT, false);
+                overviewService.findMeetings(fixture.noOrganization(), whole(), OverviewSort.DEFAULT, false, null);
         PageResponse<MeetingOverviewResponse> noDepartment =
-                overviewService.findDepartmentMeetings(fixture.noDepartment(), whole(), OverviewSort.DEFAULT, false);
+                overviewService.findDepartmentMeetings(fixture.noDepartment(), whole(), OverviewSort.DEFAULT, false,
+                        null);
         PageResponse<MeetingOverviewResponse> unknown =
-                overviewService.findMeetings(Long.MAX_VALUE, whole(), OverviewSort.DEFAULT, false);
+                overviewService.findMeetings(Long.MAX_VALUE, whole(), OverviewSort.DEFAULT, false, null);
 
         // then
         for (PageResponse<MeetingOverviewResponse> response : List.of(noOrganization, noDepartment, unknown)) {
@@ -255,7 +257,7 @@ class OverviewServiceTest {
     void findMeetings_place() {
         // when
         Map<String, MeetingOverviewResponse> meetings = byKey(
-                overviewService.findMeetings(fixture.me(), whole(), OverviewSort.DEFAULT, false));
+                overviewService.findMeetings(fixture.me(), whole(), OverviewSort.DEFAULT, false, null));
 
         // then
         assertThat(meetings.get("IP1").getMeetingRoomName()).isEqualTo("가람실");
@@ -271,7 +273,7 @@ class OverviewServiceTest {
     void findMeetings_status() {
         // when
         Map<String, MeetingOverviewResponse> meetings = byKey(
-                overviewService.findMeetings(fixture.me(), whole(), OverviewSort.DEFAULT, false));
+                overviewService.findMeetings(fixture.me(), whole(), OverviewSort.DEFAULT, false, null));
 
         // then
         assertThat(meetings.get("IP1").getMeetingStatus()).isEqualTo(MeetingStatus.IN_PROGRESS);
@@ -291,11 +293,11 @@ class OverviewServiceTest {
     void findMeetings_absentOnly() {
         // when
         PageResponse<MeetingOverviewResponse> all =
-                overviewService.findMeetings(fixture.me(), whole(), OverviewSort.DEFAULT, true);
+                overviewService.findMeetings(fixture.me(), whole(), OverviewSort.DEFAULT, true, null);
         PageResponse<MeetingOverviewResponse> department =
-                overviewService.findDepartmentMeetings(fixture.me(), whole(), OverviewSort.DEFAULT, true);
+                overviewService.findDepartmentMeetings(fixture.me(), whole(), OverviewSort.DEFAULT, true, null);
         PageResponse<MeetingOverviewResponse> mine =
-                overviewService.findMyMeetings(fixture.me(), whole(), OverviewSort.DEFAULT, true);
+                overviewService.findMyMeetings(fixture.me(), whole(), OverviewSort.DEFAULT, true, null);
 
         // then
         assertThat(keys(all)).containsExactlyElementsOf(filter(DEFAULT_ORDER, ABSENT::contains));
@@ -316,10 +318,11 @@ class OverviewServiceTest {
         OverviewSort sort = new OverviewSort(key, direction);
 
         // when
-        List<String> all = keys(overviewService.findMeetings(fixture.me(), whole(), sort, false));
-        List<String> mine = keys(overviewService.findMyMeetings(fixture.me(), whole(), sort, false));
-        List<String> department = keys(overviewService.findDepartmentMeetings(fixture.me(), whole(), sort, false));
-        List<String> absent = keys(overviewService.findMeetings(fixture.me(), whole(), sort, true));
+        List<String> all = keys(overviewService.findMeetings(fixture.me(), whole(), sort, false, null));
+        List<String> mine = keys(overviewService.findMyMeetings(fixture.me(), whole(), sort, false, null));
+        List<String> department =
+                keys(overviewService.findDepartmentMeetings(fixture.me(), whole(), sort, false, null));
+        List<String> absent = keys(overviewService.findMeetings(fixture.me(), whole(), sort, true, null));
 
         // then
         assertThat(all).containsExactlyElementsOf(expected);
@@ -367,7 +370,7 @@ class OverviewServiceTest {
 
         // when
         PageResponse<MeetingOverviewResponse> response =
-                overviewService.findMyMeetings(fixture.designer(), whole(), sort, false);
+                overviewService.findMyMeetings(fixture.designer(), whole(), sort, false, null);
 
         // then
         assertThat(keys(response)).containsExactlyElementsOf(expected);
@@ -392,11 +395,11 @@ class OverviewServiceTest {
     void findMeetings_backToDefault() {
         // given
         overviewService.findMeetings(fixture.me(), whole(),
-                new OverviewSort(OverviewSortKey.TITLE, OverviewSortDirection.ASC), false);
+                new OverviewSort(OverviewSortKey.TITLE, OverviewSortDirection.ASC), false, null);
 
         // when
         PageResponse<MeetingOverviewResponse> response =
-                overviewService.findMeetings(fixture.me(), whole(), OverviewSort.DEFAULT, false);
+                overviewService.findMeetings(fixture.me(), whole(), OverviewSort.DEFAULT, false, null);
 
         // then
         assertThat(keys(response)).containsExactlyElementsOf(DEFAULT_ORDER);
@@ -410,11 +413,11 @@ class OverviewServiceTest {
         OverviewSort sort = new OverviewSort(key, direction);
 
         // when & then
-        assertPagesJoinToWhole(pageable -> overviewService.findMeetings(fixture.me(), pageable, sort, false));
-        assertPagesJoinToWhole(pageable -> overviewService.findMyMeetings(fixture.me(), pageable, sort, false));
+        assertPagesJoinToWhole(pageable -> overviewService.findMeetings(fixture.me(), pageable, sort, false, null));
+        assertPagesJoinToWhole(pageable -> overviewService.findMyMeetings(fixture.me(), pageable, sort, false, null));
         assertPagesJoinToWhole(
-                pageable -> overviewService.findDepartmentMeetings(fixture.me(), pageable, sort, false));
-        assertPagesJoinToWhole(pageable -> overviewService.findMeetings(fixture.me(), pageable, sort, true));
+                pageable -> overviewService.findDepartmentMeetings(fixture.me(), pageable, sort, false, null));
+        assertPagesJoinToWhole(pageable -> overviewService.findMeetings(fixture.me(), pageable, sort, true, null));
     }
 
     @Test
@@ -422,11 +425,11 @@ class OverviewServiceTest {
     void findMeetings_defaultPageBoundary() {
         // when & then
         assertPagesJoinToWhole(
-                pageable -> overviewService.findMeetings(fixture.me(), pageable, OverviewSort.DEFAULT, false));
+                pageable -> overviewService.findMeetings(fixture.me(), pageable, OverviewSort.DEFAULT, false, null));
         assertPagesJoinToWhole(
-                pageable -> overviewService.findMyMeetings(fixture.me(), pageable, OverviewSort.DEFAULT, false));
+                pageable -> overviewService.findMyMeetings(fixture.me(), pageable, OverviewSort.DEFAULT, false, null));
         assertPagesJoinToWhole(pageable ->
-                overviewService.findDepartmentMeetings(fixture.me(), pageable, OverviewSort.DEFAULT, true));
+                overviewService.findDepartmentMeetings(fixture.me(), pageable, OverviewSort.DEFAULT, true, null));
     }
 
     @Test
@@ -438,13 +441,13 @@ class OverviewServiceTest {
 
         // when
         long allSmall = countStatements(statistics,
-                () -> overviewService.findMeetings(fixture.me(), PageRequest.of(0, 2), sort, false));
+                () -> overviewService.findMeetings(fixture.me(), PageRequest.of(0, 2), sort, false, null));
         long allLarge = countStatements(statistics,
-                () -> overviewService.findMeetings(fixture.me(), PageRequest.of(0, 8), sort, false));
+                () -> overviewService.findMeetings(fixture.me(), PageRequest.of(0, 8), sort, false, null));
         long mineSmall = countStatements(statistics,
-                () -> overviewService.findMyMeetings(fixture.me(), PageRequest.of(0, 2), sort, false));
+                () -> overviewService.findMyMeetings(fixture.me(), PageRequest.of(0, 2), sort, false, null));
         long mineLarge = countStatements(statistics,
-                () -> overviewService.findMyMeetings(fixture.me(), PageRequest.of(0, 6), sort, false));
+                () -> overviewService.findMyMeetings(fixture.me(), PageRequest.of(0, 6), sort, false, null));
 
         // then
         // 전체: 회원 1번 + 목록 1번 + 합계 1번, 내 회의: 목록 1번 + 합계 1번
@@ -452,6 +455,177 @@ class OverviewServiceTest {
         assertThat(allLarge).isEqualTo(allSmall);
         assertThat(mineSmall).isEqualTo(2L);
         assertThat(mineLarge).isEqualTo(mineSmall);
+    }
+
+    @Test
+    @DisplayName("검색어는 회의명, 개설한 회원 이름, 수락한 참여자 이름에 부분 일치하고 대소문자를 가리지 않으며 기본 순서는 그대로다")
+    void findMeetings_keyword() {
+        // when
+        PageResponse<MeetingOverviewResponse> title = search(fixture.me(), "회고");
+        PageResponse<MeetingOverviewResponse> myName = search(fixture.me(), "overview-me");
+        PageResponse<MeetingOverviewResponse> upperCase = search(fixture.me(), "OVERVIEW-ME");
+        PageResponse<MeetingOverviewResponse> designerName = search(fixture.me(), "overview-designer");
+
+        // then
+        assertThat(keys(title)).containsExactly("E1", "E3");
+        assertThat(title.getTotalElements()).isEqualTo(2);
+        // 개설한 IP1·S2·S4·E1과 수락한 S1·E3·E5만 맞고, 초대 대기(IP2)·거절(E2)·초대 취소(E4)는 이름으로 찾지 않는다
+        assertThat(keys(myName)).containsExactlyElementsOf(filter(DEFAULT_ORDER, MINE::contains));
+        assertThat(myName.getTotalElements()).isEqualTo(MINE.size());
+        assertThat(keys(upperCase)).isEqualTo(keys(myName));
+        assertThat(keys(designerName)).containsExactly("S3", "E5");
+    }
+
+    @Test
+    @DisplayName("한 회의가 회의명과 여러 사람 이름에 함께 맞아도 한 번만 나오고 합계도 회의 수다")
+    void findMeetings_keywordWithoutDuplicates() {
+        // when
+        // overview-m은 overview-me와 overview-mate에 모두 맞아 S1·S4처럼 두 사람이 함께 있는 회의가 있다
+        PageResponse<MeetingOverviewResponse> response = search(fixture.me(), "overview-m");
+
+        // then
+        assertThat(keys(response)).doesNotHaveDuplicates()
+                .containsExactlyElementsOf(filter(DEFAULT_ORDER, key -> !key.equals("S3")));
+        assertThat(response.getTotalElements()).isEqualTo(DEFAULT_ORDER.size() - 1);
+    }
+
+    @Test
+    @DisplayName("검색어의 앞뒤 공백은 지우고, 없거나 공백뿐이면 검색하지 않은 결과와 같다")
+    void findMeetings_keywordBlank() {
+        // when
+        PageResponse<MeetingOverviewResponse> trimmed = search(fixture.me(), "  회고\t　");
+        List<PageResponse<MeetingOverviewResponse>> blanks =
+                Stream.of(null, "", "   ", "　").map(keyword -> search(fixture.me(), keyword)).toList();
+
+        // then
+        assertThat(keys(trimmed)).containsExactly("E1", "E3");
+        assertThat(blanks).allSatisfy(response -> {
+            assertThat(keys(response)).containsExactlyElementsOf(DEFAULT_ORDER);
+            assertThat(response.getTotalElements()).isEqualTo(DEFAULT_ORDER.size());
+        });
+    }
+
+    @Test
+    @DisplayName("검색어 속 %, _, !, \\는 글자 그대로 찾고 SQL 조각을 넣어도 조건이 바뀌지 않는다")
+    void findMeetings_keywordLikeCharacters() {
+        // given
+        Member me = entityManager.find(Member.class, fixture.me());
+        for (String[] meeting : new String[][] {{"K1", "할인 100% 회의"}, {"K2", "a_b 점검"}, {"K3", "느낌표! 공지"},
+                {"K4", "경로\\설명"}}) {
+            invite(meeting(fixture.keys(), meeting[0], me, null, "외부 장소", meeting[1], MeetingStatus.SCHEDULED,
+                    BASE.plusDays(10)), me, HOST, ACCEPTED);
+        }
+        entityManager.flush();
+        entityManager.clear();
+
+        // when, then
+        assertThat(keys(search(fixture.me(), "%"))).containsExactly("K1");
+        assertThat(keys(search(fixture.me(), "0%"))).containsExactly("K1");
+        assertThat(keys(search(fixture.me(), "_"))).containsExactly("K2");
+        assertThat(keys(search(fixture.me(), "!"))).containsExactly("K3");
+        assertThat(keys(search(fixture.me(), "\\"))).containsExactly("K4");
+        assertThat(search(fixture.me(), "' or '1'='1").getTotalElements()).isZero();
+    }
+
+    @Test
+    @DisplayName("검색은 탭 범위 안에서만 하고, 다른 회사 회원의 이름으로는 회의를 찾지 않는다")
+    void findMeetings_keywordOtherOrganization() {
+        // given
+        // 우리 회사 회의에 다른 회사 회원이 수락한 참여자로 있다
+        Member me = entityManager.find(Member.class, fixture.me());
+        Member outsider = entityManager.find(Member.class, fixture.outsider());
+        Meeting together = meeting(fixture.keys(), "T1", me, null, "협력사 본사", "협력사 정기 회의",
+                MeetingStatus.SCHEDULED, BASE.plusDays(10));
+        invite(together, me, HOST, ACCEPTED);
+        invite(together, outsider, ATTENDEE, ACCEPTED);
+        entityManager.flush();
+        entityManager.clear();
+
+        // when, then
+        // 다른 회사 회의(X1)는 회의명이나 그 회사 회원 이름으로도 나오지 않는다
+        assertThat(search(fixture.me(), "다른 회사").getTotalElements()).isZero();
+        assertThat(search(fixture.me(), "overview-outsider").getTotalElements()).isZero();
+        assertThat(keys(search(fixture.me(), "협력사"))).containsExactly("T1");
+        // 다른 회사 회원도 우리 회사 회원 이름으로는 찾지 못하고, 자기 범위의 회의명으로만 찾는다
+        assertThat(search(fixture.outsider(), "overview-me").getTotalElements()).isZero();
+        assertThat(search(fixture.outsider(), "회고").getTotalElements()).isZero();
+        assertThat(keys(search(fixture.outsider(), "협력사"))).containsExactly("T1");
+        // 자기 회사 회원(자기 자신) 이름으로는 찾는다. T1은 내 예약이라 종료된 X1보다 앞이다
+        assertThat(keys(search(fixture.outsider(), "overview-outsider"))).containsExactly("T1", "X1");
+    }
+
+    @Test
+    @DisplayName("검색은 세 탭·미참석 필터와 함께 걸리고, 기본 순서와 모든 열 정렬에서 검색 전 순서를 그대로 줄인 결과다")
+    void findMeetings_keywordWithTabsAndSorts() {
+        // given
+        // overview-mate가 개설한 IP2·S1·E2·E3·E4와 수락한 S4
+        Set<String> mateMeetings = Set.of("IP2", "S1", "S4", "E2", "E3", "E4");
+        List<OverviewSort> sorts = new ArrayList<>(List.of(OverviewSort.DEFAULT));
+        for (OverviewSortKey key : OverviewSortKey.values()) {
+            for (OverviewSortDirection direction : OverviewSortDirection.values()) {
+                sorts.add(new OverviewSort(key, direction));
+            }
+        }
+
+        for (OverviewSort sort : sorts) {
+            // when
+            List<String> all = keys(overviewService.findMeetings(fixture.me(), whole(), sort, false, "overview-mate"));
+            List<String> mine =
+                    keys(overviewService.findMyMeetings(fixture.me(), whole(), sort, false, "overview-mate"));
+            List<String> department =
+                    keys(overviewService.findDepartmentMeetings(fixture.me(), whole(), sort, false, "overview-mate"));
+            List<String> absent =
+                    keys(overviewService.findMeetings(fixture.me(), whole(), sort, true, "overview-mate"));
+
+            // then
+            assertThat(all).as("%s all", sort)
+                    .containsExactlyElementsOf(filter(unsearched(sort, false), mateMeetings::contains));
+            assertThat(mine).as("%s mine", sort).containsExactlyElementsOf(filter(
+                    keys(overviewService.findMyMeetings(fixture.me(), whole(), sort, false, null)),
+                    mateMeetings::contains));
+            assertThat(department).as("%s department", sort).containsExactlyElementsOf(filter(
+                    keys(overviewService.findDepartmentMeetings(fixture.me(), whole(), sort, false, null)),
+                    mateMeetings::contains));
+            assertThat(absent).as("%s absent", sort)
+                    .containsExactlyElementsOf(filter(unsearched(sort, true), mateMeetings::contains));
+        }
+        assertThat(keys(overviewService.findMyMeetings(fixture.me(), whole(), OverviewSort.DEFAULT, false,
+                "overview-mate"))).containsExactly("S1", "S4", "E3");
+        assertThat(keys(overviewService.findMeetings(fixture.me(), whole(), OverviewSort.DEFAULT, true,
+                "overview-mate"))).containsExactly("IP2", "E2", "E4");
+    }
+
+    @Test
+    @DisplayName("검색 결과도 페이지 경계에서 이어지고 합계·페이지 수는 검색 결과 기준이며 SQL 수는 늘지 않는다")
+    void findMeetings_keywordPagesAndQueryCount() {
+        // given
+        OverviewSort sort = new OverviewSort(OverviewSortKey.TITLE, OverviewSortDirection.ASC);
+        Statistics statistics = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
+
+        // when, then
+        assertPagesJoinToWhole(pageable -> overviewService.findMeetings(fixture.me(), pageable,
+                OverviewSort.DEFAULT, false, "overview-m"));
+        assertPagesJoinToWhole(pageable -> overviewService.findMeetings(fixture.me(), pageable, sort, false,
+                "overview-m"));
+        assertPagesJoinToWhole(pageable -> overviewService.findMyMeetings(fixture.me(), pageable,
+                OverviewSort.DEFAULT, false, "overview-m"));
+        assertPagesJoinToWhole(pageable -> overviewService.findDepartmentMeetings(fixture.me(), pageable, sort,
+                true, "overview-m"));
+        assertThat(overviewService.findMeetings(fixture.me(), PageRequest.of(0, SMALL_PAGE_SIZE),
+                OverviewSort.DEFAULT, false, "overview-m").getTotalPages()).isEqualTo(4);
+        // 전체: 회원 1번 + 목록 1번 + 합계 1번, 내 회의: 목록 1번 + 합계 1번
+        assertThat(countStatements(statistics, () -> overviewService.findMeetings(fixture.me(),
+                PageRequest.of(0, 8), sort, false, "overview-m"))).isEqualTo(3L);
+        assertThat(countStatements(statistics, () -> overviewService.findMyMeetings(fixture.me(),
+                PageRequest.of(0, 6), sort, false, "overview-m"))).isEqualTo(2L);
+    }
+
+    private PageResponse<MeetingOverviewResponse> search(Long memberId, String keyword) {
+        return overviewService.findMeetings(memberId, whole(), OverviewSort.DEFAULT, false, keyword);
+    }
+
+    private List<String> unsearched(OverviewSort sort, boolean absentOnly) {
+        return keys(overviewService.findMeetings(fixture.me(), whole(), sort, absentOnly, null));
     }
 
     private void assertPagesJoinToWhole(Function<Pageable, PageResponse<MeetingOverviewResponse>> query) {
