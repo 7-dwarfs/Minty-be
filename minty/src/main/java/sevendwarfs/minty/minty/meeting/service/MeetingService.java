@@ -1,10 +1,17 @@
 package sevendwarfs.minty.minty.meeting.service;
 
 import java.time.LocalDateTime;
+import java.util.List;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 import sevendwarfs.minty.minty.meeting.dto.MeetingCreateRequestDTO;
 import sevendwarfs.minty.minty.meeting.dto.MeetingResponseDTO;
@@ -21,6 +28,9 @@ import sevendwarfs.minty.minty.meeting.repository.MeetingRepository;
 import sevendwarfs.minty.minty.meeting.repository.MeetingRoomRepository;
 import sevendwarfs.minty.minty.member.entity.Member;
 import sevendwarfs.minty.minty.member.repository.MemberRepository;
+import sevendwarfs.minty.minty.notification.dto.NotificationResponse;
+import sevendwarfs.minty.minty.notification.entity.NotificationType;
+import sevendwarfs.minty.minty.notification.service.NotificationService;
 
 /**
  * 회의 예약과 참석 권한, 상태 변경 등 핵심 회의 운영을 처리합니다.
@@ -28,19 +38,23 @@ import sevendwarfs.minty.minty.member.repository.MemberRepository;
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
+@Slf4j
 public class MeetingService {
-
-    // TODO(#42): 로그인 연결 전까지 DB에 미리 넣은 더미 회원을 호스트로 쓴다
-    private static final Long TEMP_HOST_ID = 1L;
 
     private final MeetingRepository meetingRepository;
     private final MeetingRoomRepository meetingRoomRepository;
     private final MeetingParticipantRepository meetingParticipantRepository;
     private final MemberRepository memberRepository;
+    private final NotificationService notificationService;
+    private final MeetingInvitationService meetingInvitationService;
+    private final MeetingCreateValidator meetingCreateValidator;
+    private final PlatformTransactionManager transactionManager;
 
-    // 회의를 예약한다. 회의와 호스트 참여자 행을 한 트랜잭션으로 저장한다.
     @Transactional
-    public MeetingResponseDTO createMeeting(MeetingCreateRequestDTO request) {
+    public MeetingResponseDTO createMeeting(MeetingCreateRequestDTO request, Long hostId) {
+        meetingCreateValidator.validateMeetingTime(request.getStartAt(), request.getEndAt());
+        meetingCreateValidator.validateParticipantLimit(request.getMaxParticipants(), request.getParticipantIds());
+
         // 1. 시간 순서
         checkTime(request.getStartAt(), request.getEndAt());
 
@@ -55,13 +69,13 @@ public class MeetingService {
             throw requestError(MeetingErrorCode.MEETING_INVALID_PLACE);
         }
 
-        // TODO(#42): 로그인한 회원을 호스트로 연결
-        Member host = memberRepository.findById(TEMP_HOST_ID)
+        Member host = memberRepository.findById(hostId)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "회원을 찾을 수 없습니다."));
 
         MeetingRoom meetingRoom = null;
         if (hasRoom) {
             meetingRoom = getMeetingRoom(request.getMeetingRoomId());
+            meetingCreateValidator.validateMeetingRoomOrganization(host, meetingRoom);
             checkRoom(meetingRoom, request.getMaxParticipants(), request.getStartAt(), request.getEndAt(), null);
         }
 
@@ -78,7 +92,6 @@ public class MeetingService {
             .build();
         meetingRepository.save(meeting);
 
-        // 예약한 회원을 호스트 참여자로 저장한다. 호스트는 처음부터 ACCEPTED다.
         MeetingParticipant hostParticipant = MeetingParticipant.builder()
             .meeting(meeting)
             .member(host)
@@ -86,6 +99,23 @@ public class MeetingService {
             .inviteStatus(InviteStatus.ACCEPTED)
             .build();
         meetingParticipantRepository.save(hostParticipant);
+
+        List<Long> participantIds = request.getParticipantIds();
+        List<MeetingParticipant> invitees = List.of();
+        if (participantIds != null && !participantIds.isEmpty()) {
+            invitees = meetingInvitationService.saveInvitees(meeting, hostId, participantIds);
+        }
+
+        if (!invitees.isEmpty()) {
+            List<MeetingParticipant> createdInvitees = List.copyOf(invitees);
+            String message = createMeetingInvitationMessage(host, meeting);
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    sendMeetingNotifications(createdInvitees, meeting, host, NotificationType.MEETING_INVITED, message);
+                }
+            });
+        }
 
         return MeetingResponseDTO.from(meeting);
     }
@@ -201,6 +231,51 @@ public class MeetingService {
         }
         if (meeting.getStatus() == MeetingStatus.CANCELED) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "이미 취소된 회의입니다.");
+        }
+    }
+
+    // 회의 초대 알림 문구를 만든다. 호스트 이름이 없으면 '주최자'로 표시한다.
+    private String createMeetingInvitationMessage(Member host, Meeting meeting) {
+        String hostName = host == null ? null : host.getName();
+        if (hostName == null || hostName.isBlank()) {
+            hostName = "주최자";
+        }
+        return hostName + "님이 " + meeting.getTitle() + " 회의에 초대했습니다.";
+    }
+
+    /// 알림 보내는 메서드 (자기 자신==회의 생성자는 제외)
+    /// 참석자마다 새 트랜잭션에서 알림을 저장하고, 저장이 끝난 뒤에만 SSE로 보낸다.
+    /// 한 참석자의 실패가 다른 참석자의 알림이나 회의 생성 응답에 영향을 주지 않는다.
+    private void sendMeetingNotifications(List<MeetingParticipant> participants, Meeting meeting,
+            Member actor, NotificationType type, String message) {
+        if (participants == null || participants.isEmpty()) {
+            return;
+        }
+        TransactionTemplate transactionTemplate = new TransactionTemplate(transactionManager);
+        transactionTemplate.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        for (MeetingParticipant participant : participants) {
+            Member receiver = participant.getMember();
+            if (receiver == null) {
+                continue;
+            }
+            Long receiverId = receiver.getId();
+            if (receiverId == null) {
+                continue;
+            }
+            if (actor != null && actor.getId() != null && receiverId.equals(actor.getId())) {
+                continue;
+            }
+            try {
+                NotificationResponse notification = transactionTemplate.execute(status ->
+                    notificationService.createNotification(receiver, meeting, actor, type, message));
+                if (notification == null) {
+                    continue;
+                }
+                notificationService.sendNotification(receiverId, notification);
+            } catch (RuntimeException exception) {
+                log.warn("회의 알림 처리에 실패했습니다. memberId={}, meetingId={}",
+                    receiverId, meeting == null ? null : meeting.getId(), exception);
+            }
         }
     }
 }

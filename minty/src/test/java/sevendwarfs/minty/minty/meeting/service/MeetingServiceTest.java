@@ -10,6 +10,7 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.web.server.ResponseStatusException;
 import sevendwarfs.minty.minty.meeting.dto.MeetingCreateRequestDTO;
 import sevendwarfs.minty.minty.meeting.dto.MeetingResponseDTO;
@@ -23,6 +24,7 @@ import sevendwarfs.minty.minty.meeting.repository.MeetingRoomRepository;
 import sevendwarfs.minty.minty.member.entity.AuthProvider;
 import sevendwarfs.minty.minty.member.entity.Member;
 import sevendwarfs.minty.minty.member.repository.MemberRepository;
+import sevendwarfs.minty.minty.notification.service.NotificationService;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -51,6 +53,18 @@ class MeetingServiceTest {
     @Mock
     private MemberRepository memberRepository;
 
+    @Mock
+    private NotificationService notificationService;
+
+    @Mock
+    private MeetingInvitationService meetingInvitationService;
+
+    @Mock
+    private MeetingCreateValidator meetingCreateValidator;
+
+    @Mock
+    private PlatformTransactionManager transactionManager;
+
     @InjectMocks
     private MeetingService meetingService;
 
@@ -74,7 +88,7 @@ class MeetingServiceTest {
         given(meetingRoomRepository.findById(ROOM_ID)).willReturn(Optional.of(meetingRoom));
         given(meetingRepository.existsOverlappingMeeting(ROOM_ID, START_AT, END_AT, null)).willReturn(false);
 
-        MeetingResponseDTO response = meetingService.createMeeting(request);
+        MeetingResponseDTO response = meetingService.createMeeting(request, HOST_ID);
 
         assertThat(response.getTitle()).isEqualTo("주간 회의");
         assertThat(response.getMeetingRoomId()).isEqualTo(ROOM_ID);
@@ -143,7 +157,7 @@ class MeetingServiceTest {
 
     // 예외의 상태와 문구가 에러 코드와 같고, 회의를 저장하지 않았는지 확인한다
     private void assertRequestError(MeetingCreateRequestDTO request, MeetingErrorCode errorCode) {
-        assertThatThrownBy(() -> meetingService.createMeeting(request))
+        assertThatThrownBy(() -> meetingService.createMeeting(request, HOST_ID))
             .isInstanceOfSatisfying(ResponseStatusException.class, exception -> {
                 assertThat(exception.getStatusCode()).isEqualTo(errorCode.getStatus());
                 assertThat(exception.getReason()).isEqualTo(errorCode.getMessage());
