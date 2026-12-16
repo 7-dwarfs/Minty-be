@@ -1,7 +1,6 @@
 package sevendwarfs.minty.minty.overview.controller;
 
 import io.swagger.v3.oas.annotations.Operation;
-import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
@@ -80,9 +79,6 @@ public class OverviewController {
             overviewService.findDepartmentMeetings(id, pageable, sort, absentOnly, keyword);
         return ResponseEntity.ok(ApiResponse.of(HttpStatus.OK, response, ResponseMessage.SUCCESS));
     }
-
-
-
 
     @Operation(summary = "회의 카드 조회")
     @GetMapping("/dashboard/card")

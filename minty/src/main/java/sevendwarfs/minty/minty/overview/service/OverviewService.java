@@ -8,11 +8,18 @@ import org.springframework.transaction.annotation.Transactional;
 //import sevendwarfs.minty.minty.common.exception.BusinessException;
 //import sevendwarfs.minty.minty.common.exception.CommonErrorCode;
 import sevendwarfs.minty.minty.meeting.entity.InviteStatus;
+import sevendwarfs.minty.minty.meeting.entity.Meeting;
+import sevendwarfs.minty.minty.meeting.entity.MeetingParticipant;
+import sevendwarfs.minty.minty.meeting.entity.MeetingStatus;
 import sevendwarfs.minty.minty.meeting.entity.ParticipantRole;
+import sevendwarfs.minty.minty.meeting.repository.MeetingParticipantRepository;
 import sevendwarfs.minty.minty.member.entity.Department;
 import sevendwarfs.minty.minty.member.entity.Member;
 import sevendwarfs.minty.minty.member.entity.Organization;
 import sevendwarfs.minty.minty.member.repository.MemberRepository;
+import sevendwarfs.minty.minty.minutes.entity.Minutes;
+import sevendwarfs.minty.minty.minutes.repository.MinutesRepository;
+import sevendwarfs.minty.minty.overview.dto.DashboardCardResponse;
 import sevendwarfs.minty.minty.overview.dto.MeetingOverviewResponse;
 import sevendwarfs.minty.minty.overview.dto.OverviewSort;
 import sevendwarfs.minty.minty.overview.dto.PageResponse;
@@ -20,7 +27,12 @@ import sevendwarfs.minty.minty.overview.repository.OverviewMeetingCondition;
 import sevendwarfs.minty.minty.overview.repository.OverviewMeetingRepository;
 import sevendwarfs.minty.minty.overview.repository.OverviewMeetingRow;
 
+import java.util.Comparator;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
+import java.util.stream.Collectors;
 
 /**
  * 회의, 송출, 녹음과 회의록 도메인의 조회 결과를 모읍니다.
