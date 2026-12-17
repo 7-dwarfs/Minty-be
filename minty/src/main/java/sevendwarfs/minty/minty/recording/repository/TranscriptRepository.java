@@ -13,6 +13,8 @@ import sevendwarfs.minty.minty.recording.entity.TranscriptStatus;
  */
 public interface TranscriptRepository extends JpaRepository<Transcript, Long> {
 
+    Optional<Transcript> findByRecordingId(Long recordingId);
+
     boolean existsByStatus(TranscriptStatus status);
 
     // 먼저 끝난 녹음부터 보내도록 id 순서로 하나만 꺼낸다.

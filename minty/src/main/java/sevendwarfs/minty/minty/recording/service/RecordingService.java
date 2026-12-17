@@ -6,6 +6,8 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
+import org.springframework.core.Ordered;
+import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -81,6 +83,7 @@ public class RecordingService {
 
     // 서버가 꺼질 때 받고 있던 녹음은 이어 받을 수 없다. 켜질 때 ended_at이 빈 녹음을 모두 닫는다.
     @EventListener(ApplicationReadyEvent.class)
+    @Order(Ordered.HIGHEST_PRECEDENCE)
     @Transactional
     public void endUnfinishedRecordings() {
         int ended = recordingRepository.markAllOpenEnded(LocalDateTime.now());
