@@ -9,6 +9,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
@@ -66,7 +68,8 @@ class ProfileCreateIntegrationTest {
         mvc.perform(post("/api/users/me/profile")
                         .header("Authorization", "Bearer " + tokens.createAccessToken(member.getId()))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"phone\":\"01012345678\",\"organizationId\":" + organization.getId()
+                        .content("{\"name\":\"새 이름\",\"phone\":\"01012345678\",\"organizationId\":"
+                                + organization.getId()
                                 + ",\"department\":" + department.getId() + ",\"position\":\"개발자\"}"))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.data.profileCompleted").value(true))
@@ -74,10 +77,11 @@ class ProfileCreateIntegrationTest {
                 .andExpect(jsonPath("$.data.position").value("개발자"));
 
         assertThat(members.findById(member.getId()).orElseThrow().isProfileCompleted()).isTrue();
+        assertThat(member.getName()).isEqualTo("새 이름");
     }
 
     @Test
-    @DisplayName("이름과 이메일이 없는 회원도 201로 저장하고 프로필을 완료한다")
+    @DisplayName("OAuth 이름과 이메일이 없는 회원도 제출한 이름으로 프로필을 완료한다")
     void createsProfileWithoutNameAndEmail() throws Exception {
         Member member = members.save(Member.builder().provider(AuthProvider.GITHUB)
                 .providerId("incomplete-" + System.nanoTime()).build());
@@ -86,12 +90,13 @@ class ProfileCreateIntegrationTest {
         mvc.perform(post("/api/users/me/profile")
                         .header("Authorization", "Bearer " + tokens.createAccessToken(member.getId()))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"phone\":\"01012345678\",\"organizationId\":" + organization.getId() + "}"))
+                        .content("{\"name\":\"새 이름\",\"phone\":\"01012345678\",\"organizationId\":"
+                                + organization.getId() + "}"))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.data.profileCompleted").value(true));
 
         assertThat(member.getPhone()).isEqualTo("01012345678");
-        assertThat(member.getName()).isNull();
+        assertThat(member.getName()).isEqualTo("새 이름");
         assertThat(member.getEmail()).isNull();
         assertThat(member.isProfileCompleted()).isTrue();
     }
@@ -107,7 +112,8 @@ class ProfileCreateIntegrationTest {
         mvc.perform(post("/api/users/me/profile")
                         .header("Authorization", "Bearer " + tokens.createAccessToken(member.getId()))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"phone\":\"010-1234-5678\",\"organizationId\":" + organization.getId() + "}"))
+                        .content("{\"name\":\"새 이름\",\"phone\":\"010-1234-5678\",\"organizationId\":"
+                                + organization.getId() + "}"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.data.code").value("INVALID_INPUT"));
 
@@ -122,7 +128,7 @@ class ProfileCreateIntegrationTest {
         mvc.perform(post("/api/users/me/profile")
                         .header("Authorization", "Bearer " + tokens.createAccessToken(member.getId()))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"organizationId\":1}"))
+                        .content("{\"name\":\"새 이름\",\"organizationId\":1}"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.data.code").value("INVALID_INPUT"));
         assertThat(member.isProfileCompleted()).isFalse();
@@ -138,7 +144,7 @@ class ProfileCreateIntegrationTest {
         mvc.perform(post("/api/users/me/profile")
                         .header("Authorization", "Bearer " + tokens.createAccessToken(member.getId()))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"phone\":\"01012345678\",\"organizationId\":999999}"))
+                        .content("{\"name\":\"새 이름\",\"phone\":\"01012345678\",\"organizationId\":999999}"))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.data.code").value("ORGANIZATION_NOT_FOUND"));
 
@@ -153,6 +159,67 @@ class ProfileCreateIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{}"))
                 .andExpect(status().isUnauthorized());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "\"name\":null,", "\"name\":\"\",", "\"name\":\"   \",",
+            "\"name\":\"이름이름이름이름이름이름이름이름이름이름이름이름이름이름이름이름이름이름이름이름이름이름이름이름이름가\","})
+    @DisplayName("이름 누락, null, 빈 문자열, 공백 또는 50자 초과 이름은 400이고 프로필을 변경하지 않는다")
+    void rejectsInvalidName(String nameField) throws Exception {
+        // given
+        Member member = saveMember();
+        Organization organization = organizations.save(Organization.builder().name("민티").build());
+
+        // when & then
+        mvc.perform(post("/api/users/me/profile")
+                        .header("Authorization", "Bearer " + tokens.createAccessToken(member.getId()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{" + nameField + "\"phone\":\"01012345678\",\"organizationId\":"
+                                + organization.getId() + "}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.data.code").value("INVALID_INPUT"));
+
+        assertThat(member.getName()).isEqualTo("민트");
+        assertThat(member.getPhone()).isNull();
+        assertThat(member.isProfileCompleted()).isFalse();
+    }
+
+    @Test
+    @DisplayName("50자 이름은 저장할 수 있다")
+    void acceptsMaximumLengthName() throws Exception {
+        // given
+        Member member = saveMember();
+        Organization organization = organizations.save(Organization.builder().name("민티").build());
+        String name = "가".repeat(50);
+
+        // when & then
+        mvc.perform(post("/api/users/me/profile")
+                        .header("Authorization", "Bearer " + tokens.createAccessToken(member.getId()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"" + name + "\",\"phone\":\"01012345678\",\"organizationId\":"
+                                + organization.getId() + "}"))
+                .andExpect(status().isCreated());
+
+        assertThat(member.getName()).isEqualTo(name);
+        assertThat(member.isProfileCompleted()).isTrue();
+    }
+
+    @Test
+    @DisplayName("필수 소속이 누락되면 400이고 프로필을 변경하지 않는다")
+    void rejectsMissingOrganization() throws Exception {
+        // given
+        Member member = saveMember();
+
+        // when & then
+        mvc.perform(post("/api/users/me/profile")
+                        .header("Authorization", "Bearer " + tokens.createAccessToken(member.getId()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"새 이름\",\"phone\":\"01012345678\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.data.code").value("INVALID_INPUT"));
+
+        assertThat(member.getName()).isEqualTo("민트");
+        assertThat(member.isProfileCompleted()).isFalse();
     }
 
     private Member saveMember() {
