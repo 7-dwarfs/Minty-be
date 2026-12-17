@@ -14,6 +14,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 import sevendwarfs.minty.minty.meeting.dto.MeetingCreateRequestDTO;
+import sevendwarfs.minty.minty.meeting.dto.MeetingDetailResponseDTO;
 import sevendwarfs.minty.minty.meeting.dto.MeetingResponseDTO;
 import sevendwarfs.minty.minty.meeting.dto.MeetingUpdateRequestDTO;
 import sevendwarfs.minty.minty.meeting.entity.InviteStatus;
@@ -133,6 +134,11 @@ public class MeetingService {
         int maxParticipants = request.getMaxParticipants() != null
                 ? request.getMaxParticipants() : meeting.getMaxParticipants();
 
+        // 시작 시각을 바꿀 때는 예약할 때처럼 지난 시간으로 옮기지 못하게 한다
+        if (request.getStartAt() != null) {
+            meetingCreateValidator.validateMeetingTime(startAt, endAt);
+        }
+
         // 1. 시간 순서
         checkTime(startAt, endAt);
 
@@ -185,6 +191,22 @@ public class MeetingService {
         checkChangeable(meeting);
 
         meeting.cancel();
+    }
+
+    // 회의 상세를 조회한다. 주최자와 초대에 응답 대기·수락한 참여자만 볼 수 있다.
+    public MeetingDetailResponseDTO getMeetingDetail(Long meetingId, Long memberId) {
+        Meeting meeting = getMeeting(meetingId);
+        List<MeetingParticipant> participants = meetingParticipantRepository.findAllWithMemberByMeetingId(meetingId);
+
+        boolean canView = participants.stream()
+            .filter(participant -> participant.getMember().getId().equals(memberId))
+            .anyMatch(participant -> participant.getInviteStatus() == InviteStatus.PENDING
+                || participant.getInviteStatus() == InviteStatus.ACCEPTED);
+        if (!canView) {
+            throw requestError(MeetingErrorCode.MEETING_ACCESS_DENIED);
+        }
+
+        return MeetingDetailResponseDTO.of(meeting, participants);
     }
 
     private Meeting getMeeting(Long meetingId) {
