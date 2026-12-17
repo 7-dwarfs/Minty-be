@@ -464,6 +464,74 @@ class MeetingServiceTest {
         verify(meetingParticipantRepository, never()).countByMeetingIdAndInviteStatusIn(any(), any());
     }
 
+    @Test
+    @DisplayName("외부 회의의 상세 안내만 보내면 장소는 그대로 두고 상세 안내를 바꾼다")
+    void updatesLocationDetailOnly() {
+        Meeting meeting = savedExternalMeeting();
+        MeetingUpdateRequestDTO request = new MeetingUpdateRequestDTO();
+        request.setLocationDetail("창가 자리");
+        given(meetingRepository.findById(MEETING_ID)).willReturn(Optional.of(meeting));
+
+        meetingService.updateMeeting(MEETING_ID, request, HOST_ID);
+
+        assertThat(meeting.getLocation()).isEqualTo("강남역 카페");
+        assertThat(meeting.getLocationDetail()).isEqualTo("창가 자리");
+    }
+
+    @Test
+    @DisplayName("상세 안내에 공백만 보내면 상세 안내를 비운다")
+    void clearsLocationDetailWithBlank() {
+        Meeting meeting = savedExternalMeeting();
+        MeetingUpdateRequestDTO request = new MeetingUpdateRequestDTO();
+        request.setLocationDetail("   ");
+        given(meetingRepository.findById(MEETING_ID)).willReturn(Optional.of(meeting));
+
+        meetingService.updateMeeting(MEETING_ID, request, HOST_ID);
+
+        assertThat(meeting.getLocationDetail()).isNull();
+    }
+
+    @Test
+    @DisplayName("회의실 회의에 상세 안내만 보내면 400을 반환한다")
+    void rejectsLocationDetailOnlyForRoomMeeting() {
+        Meeting meeting = savedRoomMeeting();
+        MeetingUpdateRequestDTO request = new MeetingUpdateRequestDTO();
+        request.setLocationDetail("창가 자리");
+        given(meetingRepository.findById(MEETING_ID)).willReturn(Optional.of(meeting));
+
+        assertThatThrownBy(() -> meetingService.updateMeeting(MEETING_ID, request, HOST_ID))
+            .isInstanceOfSatisfying(ResponseStatusException.class, exception -> {
+                assertThat(exception.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+                assertThat(exception.getReason()).isEqualTo(MeetingErrorCode.MEETING_INVALID_PLACE.getMessage());
+            });
+        assertThat(meeting.getLocationDetail()).isNull();
+    }
+
+    @Test
+    @DisplayName("외부 회의를 예약할 때 빈 상세 안내를 보내면 상세 안내 없이 저장한다")
+    void createsExternalMeetingWithBlankLocationDetail() {
+        MeetingCreateRequestDTO request = new MeetingCreateRequestDTO();
+        request.setLocation("강남역 카페");
+        request.setLocationDetail("");
+        request.setTitle("외부 회의");
+        request.setStartAt(START_AT);
+        request.setEndAt(END_AT);
+        request.setMaxParticipants(4);
+        given(memberRepository.findById(HOST_ID)).willReturn(Optional.of(host));
+
+        MeetingResponseDTO response = meetingService.createMeeting(request, HOST_ID);
+
+        assertThat(response.getLocation()).isEqualTo("강남역 카페");
+        assertThat(response.getLocationDetail()).isNull();
+    }
+
+    private Meeting savedExternalMeeting() {
+        Meeting meeting = Meeting.builder().host(host).title("외부 회의").location("강남역 카페")
+            .locationDetail("2층").maxParticipants(4).startAt(START_AT).endAt(END_AT).build();
+        ReflectionTestUtils.setField(meeting, "id", MEETING_ID);
+        return meeting;
+    }
+
     private Meeting savedRoomMeeting() {
         Meeting meeting = Meeting.builder().host(host).meetingRoom(meetingRoom).title("주간 회의")
             .maxParticipants(4).startAt(START_AT).endAt(END_AT).build();

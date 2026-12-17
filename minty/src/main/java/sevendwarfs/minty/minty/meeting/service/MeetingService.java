@@ -85,7 +85,7 @@ public class MeetingService {
             .meetingRoom(meetingRoom)
             .title(request.getTitle())
             .location(request.getLocation())
-            .locationDetail(request.getLocationDetail())
+            .locationDetail(blankToNull(request.getLocationDetail()))
             .maxParticipants(request.getMaxParticipants())
             .startAt(request.getStartAt())
             .endAt(request.getEndAt())
@@ -156,6 +156,11 @@ public class MeetingService {
         if (changeToRoom && request.getLocationDetail() != null) {
             throw requestError(MeetingErrorCode.MEETING_INVALID_PLACE);
         }
+        // 장소는 그대로 두고 상세 안내만 바꾸는 경우: 상세 안내는 외부 회의에만 쓴다
+        boolean changeDetailOnly = !changeToRoom && !changeToLocation && request.getLocationDetail() != null;
+        if (changeDetailOnly && meeting.getMeetingRoom() != null) {
+            throw requestError(MeetingErrorCode.MEETING_INVALID_PLACE);
+        }
 
         MeetingRoom meetingRoom = meeting.getMeetingRoom();
         if (changeToRoom) {
@@ -175,7 +180,9 @@ public class MeetingService {
         if (changeToRoom) {
             meeting.changeToRoom(meetingRoom);
         } else if (changeToLocation) {
-            meeting.changeToLocation(request.getLocation(), request.getLocationDetail());
+            meeting.changeToLocation(request.getLocation(), blankToNull(request.getLocationDetail()));
+        } else if (changeDetailOnly) {
+            meeting.changeLocationDetail(blankToNull(request.getLocationDetail()));
         }
 
         meeting.update(
@@ -258,6 +265,11 @@ public class MeetingService {
     // 값이 있고 공백만 있는 게 아닌지 확인한다
     private boolean hasText(String value) {
         return value != null && !value.isBlank();
+    }
+
+    // 빈 문자열이나 공백만 있으면 null로 바꾼다 (DB가 상세 안내를 null이나 1자 이상으로만 받는다)
+    private String blankToNull(String value) {
+        return hasText(value) ? value : null;
     }
 
     private ResponseStatusException requestError(MeetingErrorCode error) {
