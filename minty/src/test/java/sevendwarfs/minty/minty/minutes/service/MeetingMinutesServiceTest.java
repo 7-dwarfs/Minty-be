@@ -146,7 +146,47 @@ class MeetingMinutesServiceTest {
         assertThat(response.getVersion()).isNull();
         assertThat(response.getLastEditor()).isNull();
         assertThat(response.getUpdatedAt()).isNull();
+        assertThat(response.getFailedAt()).isNull();
         assertThat(minutesView.getViewer().isCanEdit()).isFalse();
+    }
+
+    @Test
+    @DisplayName("실패한 회의록은 실패 시각과 수정 시각을 준다")
+    void findMeetingMinutes_failedMinutes() {
+        // given
+        givenAccess(List.of(host));
+        given(transcriptRepository.findByMeetingId(10L)).willReturn(Optional.empty());
+        Minutes minutes = minutes(meeting, MinutesStatus.PROCESSING, null, null);
+        minutes.failGeneration(START_AT.plusHours(2));
+        org.springframework.test.util.ReflectionTestUtils.setField(minutes, "updatedAt", START_AT.plusHours(3));
+        given(minutesRepository.findByMeetingId(10L)).willReturn(Optional.of(minutes));
+
+        // when
+        MinutesDTO response = meetingMinutesService.findMeetingMinutes(10L, 1L).getMinutes();
+
+        // then
+        assertThat(response.getStatus()).isEqualTo(MinutesStatus.FAILED);
+        assertThat(response.getFailedAt()).isEqualTo(START_AT.plusHours(2));
+        assertThat(response.getUpdatedAt()).isEqualTo(START_AT.plusHours(3));
+        assertThat(response.getContent()).isNull();
+    }
+
+    @Test
+    @DisplayName("실패 시각이 비어 있는 예전 실패 행은 failedAt이 null이고 수정 시각을 준다")
+    void findMeetingMinutes_legacyFailedMinutes() {
+        // given
+        givenAccess(List.of(host));
+        given(transcriptRepository.findByMeetingId(10L)).willReturn(Optional.empty());
+        Minutes minutes = minutes(meeting, MinutesStatus.FAILED, null, null);
+        org.springframework.test.util.ReflectionTestUtils.setField(minutes, "updatedAt", START_AT.plusHours(3));
+        given(minutesRepository.findByMeetingId(10L)).willReturn(Optional.of(minutes));
+
+        // when
+        MinutesDTO response = meetingMinutesService.findMeetingMinutes(10L, 1L).getMinutes();
+
+        // then
+        assertThat(response.getFailedAt()).isNull();
+        assertThat(response.getUpdatedAt()).isEqualTo(START_AT.plusHours(3));
     }
 
     @Test

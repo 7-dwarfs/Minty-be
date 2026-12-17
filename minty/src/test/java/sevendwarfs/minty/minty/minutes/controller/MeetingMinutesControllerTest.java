@@ -74,10 +74,10 @@ class MeetingMinutesControllerTest {
                 List.of(new ParticipantDTO(100L, "홍길동", "HOST", START_AT)));
         MinutesDTO minutes = new MinutesDTO(MinutesStatus.COMPLETED,
                 JsonMapper.builder().build().readTree(minutesDocument()),
-                3, host, START_AT.plusHours(1));
+                3, host, START_AT.plusHours(1), null, null, null);
         MeetingMinutesResponseDTO response = new MeetingMinutesResponseDTO(meeting,
                 new TranscriptDTO("DONE", "  단일 녹음 첫 줄\n\n두 번째 줄  \n"), minutes,
-                new ViewerDTO(100L, "홍길동", true));
+                new ViewerDTO(100L, "홍길동", true, true));
         given(meetingMinutesService.findMeetingMinutes(10L, 1L)).willReturn(response);
 
         // when & then
@@ -93,6 +93,7 @@ class MeetingMinutesControllerTest {
                 .andExpect(jsonPath("$.data.transcript.segments").doesNotExist())
                 .andExpect(jsonPath("$.data.minutes.version").isNumber())
                 .andExpect(jsonPath("$.data.minutes.version").value(3))
+                .andExpect(jsonPath("$.data.minutes.openCommentCount").doesNotExist())
                 .andExpect(jsonPath("$.data.minutes.content").isMap())
                 .andExpect(jsonPath("$.data.minutes.content.type").value("doc"))
                 .andExpect(jsonPath("$.data.minutes.summary").doesNotExist())
@@ -113,8 +114,9 @@ class MeetingMinutesControllerTest {
         MeetingDTO meeting = new MeetingDTO(10L, "주간 회의", "ENDED",
                 START_AT, START_AT.plusHours(1), null, null, null, null, List.of());
         MeetingMinutesResponseDTO response = new MeetingMinutesResponseDTO(meeting,
-                new TranscriptDTO(transcriptStatus, null), new MinutesDTO(null, null, null, null, null),
-                new ViewerDTO(100L, "홍길동", false));
+                new TranscriptDTO(transcriptStatus, null),
+                new MinutesDTO(null, null, null, null, null, null, null, null),
+                new ViewerDTO(100L, "홍길동", false, false));
         given(meetingMinutesService.findMeetingMinutes(10L, 1L)).willReturn(response);
 
         // when & then
@@ -270,6 +272,7 @@ class MeetingMinutesControllerTest {
         MeetingDTO meeting = new MeetingDTO(10L, "주간 회의", "ENDED",
                 START_AT, START_AT.plusHours(1), null, null, null, null, List.of());
         return new MeetingMinutesResponseDTO(meeting, new TranscriptDTO(null, null),
-                new MinutesDTO(null, null, null, null, null), new ViewerDTO(100L, "홍길동", false));
+                new MinutesDTO(null, null, null, null, null, null, null, null),
+                new ViewerDTO(100L, "홍길동", false, false));
     }
 }
