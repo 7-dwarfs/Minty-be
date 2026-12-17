@@ -134,6 +134,11 @@ public class MeetingService {
         int maxParticipants = request.getMaxParticipants() != null
                 ? request.getMaxParticipants() : meeting.getMaxParticipants();
 
+        // 시작 시각을 바꿀 때는 예약할 때처럼 지난 시간으로 옮기지 못하게 한다
+        if (request.getStartAt() != null) {
+            meetingCreateValidator.validateMeetingTime(startAt, endAt);
+        }
+
         // 1. 시간 순서
         checkTime(startAt, endAt);
 
