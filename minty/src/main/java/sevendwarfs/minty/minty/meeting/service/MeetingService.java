@@ -1,7 +1,9 @@
 package sevendwarfs.minty.minty.meeting.service;
 
 import java.time.LocalDateTime;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
@@ -17,6 +19,8 @@ import sevendwarfs.minty.minty.meeting.dto.MeetingCalendarRequestDTO;
 import sevendwarfs.minty.minty.meeting.dto.MeetingCalendarResponseDTO;
 import sevendwarfs.minty.minty.meeting.dto.MeetingCreateRequestDTO;
 import sevendwarfs.minty.minty.meeting.dto.MeetingDetailResponseDTO;
+import sevendwarfs.minty.minty.meeting.dto.MeetingParticipantConflictRequestDTO;
+import sevendwarfs.minty.minty.meeting.dto.MeetingParticipantConflictResponseDTO;
 import sevendwarfs.minty.minty.meeting.dto.MeetingResponseDTO;
 import sevendwarfs.minty.minty.meeting.dto.MeetingUpdateRequestDTO;
 import sevendwarfs.minty.minty.meeting.entity.InviteStatus;
@@ -80,6 +84,12 @@ public class MeetingService {
             meetingRoom = getMeetingRoom(request.getMeetingRoomId());
             meetingCreateValidator.validateMeetingRoomOrganization(host, meetingRoom);
             checkRoom(meetingRoom, request.getMaxParticipants(), request.getStartAt(), request.getEndAt(), null);
+        }
+
+        // 폼에서 확인한 뒤에 다른 회의가 잡혔을 수 있어서 저장하기 전에 다시 확인한다
+        if (!findConflictingMembers(hostId, request.getParticipantIds(), request.getStartAt(), request.getEndAt())
+            .isEmpty()) {
+            throw requestError(MeetingErrorCode.MEETING_PARTICIPANT_TIME_CONFLICT);
         }
 
         Meeting meeting = Meeting.builder()
@@ -226,6 +236,17 @@ public class MeetingService {
             .toList();
     }
 
+    // 예약 폼에서 고른 시간에 다른 회의가 있는 회원(로그인 회원 포함)을 찾는다.
+    public List<MeetingParticipantConflictResponseDTO> findParticipantConflicts(
+        MeetingParticipantConflictRequestDTO request, Long memberId) {
+        checkTime(request.getStartAt(), request.getEndAt());
+
+        return findConflictingMembers(memberId, request.getMemberIds(), request.getStartAt(), request.getEndAt())
+            .stream()
+            .map(MeetingParticipantConflictResponseDTO::from)
+            .toList();
+    }
+
     // 회의 상세를 조회한다. 주최자와 초대에 응답 대기·수락한 참여자만 볼 수 있다.
     public MeetingDetailResponseDTO getMeetingDetail(Long meetingId, Long memberId) {
         Meeting meeting = getMeeting(meetingId);
@@ -279,6 +300,20 @@ public class MeetingService {
         if (meetingRepository.existsOverlappingMeeting(meetingRoom.getId(), startAt, endAt, excludeMeetingId)) {
             throw requestError(MeetingErrorCode.MEETING_ROOM_TIME_CONFLICT);
         }
+    }
+
+    // 주최자와 참여자 중 그 시간에 다른 회의가 있는 회원을 찾는다.
+    // 거절·초대 취소한 회의와, 취소됐거나 일찍 끝난 회의는 참석하지 않으므로 뺀다.
+    private List<Member> findConflictingMembers(Long hostId, List<Long> participantIds,
+                                                LocalDateTime startAt, LocalDateTime endAt) {
+        Set<Long> memberIds = new HashSet<>();
+        memberIds.add(hostId);
+        if (participantIds != null) {
+            memberIds.addAll(participantIds);
+        }
+        return meetingParticipantRepository.findMembersWithOverlappingMeeting(memberIds,
+            List.of(InviteStatus.PENDING, InviteStatus.ACCEPTED),
+            List.of(MeetingStatus.CANCELED, MeetingStatus.ENDED), startAt, endAt);
     }
 
     // 값이 있고 공백만 있는 게 아닌지 확인한다

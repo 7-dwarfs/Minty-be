@@ -1,6 +1,7 @@
 package sevendwarfs.minty.minty.meeting.repository;
 
 import java.time.LocalDateTime;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -9,6 +10,7 @@ import org.springframework.data.repository.query.Param;
 import sevendwarfs.minty.minty.meeting.entity.InviteStatus;
 import sevendwarfs.minty.minty.meeting.entity.MeetingParticipant;
 import sevendwarfs.minty.minty.meeting.entity.MeetingStatus;
+import sevendwarfs.minty.minty.member.entity.Member;
 
 /**
  * 회의 참여자 데이터를 저장하고 조회합니다.
@@ -54,5 +56,29 @@ public interface MeetingParticipantRepository extends JpaRepository<MeetingParti
         @Param("excludedStatus") MeetingStatus excludedStatus,
         @Param("start") LocalDateTime start,
         @Param("end") LocalDateTime end
+    );
+
+    // 회원들 중 주어진 시간에 겹치는 회의가 있는 회원을 찾는다.
+    // 두 회의는 (기존 시작 < 새 종료) 이고 (기존 종료 > 새 시작) 이면 겹친다.
+    // 주최자도 참여자 행이 있어서 주최하는 회의와 초대받은 회의를 함께 확인한다.
+    @Query("""
+        select member from Member member
+        where member.id in :memberIds
+          and exists (
+              select p.id from MeetingParticipant p
+              where p.member = member
+                and p.inviteStatus in :inviteStatuses
+                and p.meeting.status not in :excludedStatuses
+                and p.meeting.startAt < :endAt
+                and p.meeting.endAt > :startAt
+          )
+        order by member.id
+        """)
+    List<Member> findMembersWithOverlappingMeeting(
+        @Param("memberIds") Collection<Long> memberIds,
+        @Param("inviteStatuses") List<InviteStatus> inviteStatuses,
+        @Param("excludedStatuses") List<MeetingStatus> excludedStatuses,
+        @Param("startAt") LocalDateTime startAt,
+        @Param("endAt") LocalDateTime endAt
     );
 }

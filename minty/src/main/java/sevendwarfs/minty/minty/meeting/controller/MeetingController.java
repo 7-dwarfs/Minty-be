@@ -24,6 +24,8 @@ import sevendwarfs.minty.minty.meeting.dto.MeetingCalendarRequestDTO;
 import sevendwarfs.minty.minty.meeting.dto.MeetingCalendarResponseDTO;
 import sevendwarfs.minty.minty.meeting.dto.MeetingCreateRequestDTO;
 import sevendwarfs.minty.minty.meeting.dto.MeetingDetailResponseDTO;
+import sevendwarfs.minty.minty.meeting.dto.MeetingParticipantConflictRequestDTO;
+import sevendwarfs.minty.minty.meeting.dto.MeetingParticipantConflictResponseDTO;
 import sevendwarfs.minty.minty.meeting.dto.MeetingResponseDTO;
 import sevendwarfs.minty.minty.meeting.dto.MeetingUpdateRequestDTO;
 import sevendwarfs.minty.minty.meeting.service.MeetingInvitationService;
@@ -58,6 +60,17 @@ public class MeetingController {
         @Valid @ModelAttribute MeetingCalendarRequestDTO request,
         @AuthenticationPrincipal Long memberId) {
         List<MeetingCalendarResponseDTO> response = meetingService.getCalendar(request, memberId);
+        return ResponseEntity.ok(ApiResponse.of(HttpStatus.OK, response, ResponseMessage.SUCCESS));
+    }
+
+    @Operation(summary = "참여자 일정 중복 조회",
+        description = "로그인 회원과 memberIds의 회원 중 그 시간에 다른 회의가 있는 회원을 조회합니다. 없으면 빈 목록입니다.")
+    @GetMapping("/participant-conflicts")
+    public ResponseEntity<ApiResponse<List<MeetingParticipantConflictResponseDTO>>> findParticipantConflicts(
+        @Valid @ModelAttribute MeetingParticipantConflictRequestDTO request,
+        @AuthenticationPrincipal Long memberId) {
+        List<MeetingParticipantConflictResponseDTO> response =
+            meetingService.findParticipantConflicts(request, memberId);
         return ResponseEntity.ok(ApiResponse.of(HttpStatus.OK, response, ResponseMessage.SUCCESS));
     }
 
