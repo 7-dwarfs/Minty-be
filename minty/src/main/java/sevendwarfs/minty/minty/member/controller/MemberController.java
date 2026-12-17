@@ -16,7 +16,6 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import sevendwarfs.minty.minty.common.dto.ApiResponse;
 import sevendwarfs.minty.minty.common.dto.ResponseMessage;
@@ -59,12 +58,11 @@ public class MemberController {
         return ResponseEntity.ok(ApiResponse.of(HttpStatus.OK, response, ResponseMessage.SUCCESS));
     }
 
-    @Operation(summary = "회의 초대 대상 조회", description = "활성 회원을 이름 또는 이메일로 검색합니다.")
+    @Operation(summary = "회의 초대 대상 조회", description = "요청자를 제외한 같은 조직의 활성 회원을 조회합니다.")
     @GetMapping("/invitees")
     public ResponseEntity<ApiResponse<List<InviteeResponse>>> findInvitees(
-            @Parameter(hidden = true) @AuthenticationPrincipal Long memberId,
-            @RequestParam(required = false) String keyword) {
-        List<InviteeResponse> response = memberService.findInvitees(memberId, keyword);
+            @Parameter(hidden = true) @AuthenticationPrincipal Long memberId) {
+        List<InviteeResponse> response = memberService.findInvitees(memberId);
         return ResponseEntity.ok(ApiResponse.of(HttpStatus.OK, response, ResponseMessage.SUCCESS));
     }
 
