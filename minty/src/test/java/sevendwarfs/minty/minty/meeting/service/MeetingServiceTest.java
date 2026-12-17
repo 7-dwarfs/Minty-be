@@ -3,6 +3,7 @@ package sevendwarfs.minty.minty.meeting.service;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -20,6 +21,8 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import org.springframework.web.server.ResponseStatusException;
 import sevendwarfs.minty.minty.meeting.dto.MeetingCreateRequestDTO;
 import sevendwarfs.minty.minty.meeting.dto.MeetingDetailResponseDTO;
+import sevendwarfs.minty.minty.meeting.dto.MeetingParticipantConflictRequestDTO;
+import sevendwarfs.minty.minty.meeting.dto.MeetingParticipantConflictResponseDTO;
 import sevendwarfs.minty.minty.meeting.dto.MeetingParticipantResponseDTO;
 import sevendwarfs.minty.minty.meeting.dto.MeetingResponseDTO;
 import sevendwarfs.minty.minty.meeting.dto.MeetingUpdateRequestDTO;
@@ -166,6 +169,62 @@ class MeetingServiceTest {
         given(meetingRepository.existsOverlappingMeeting(ROOM_ID, START_AT, END_AT, null)).willReturn(true);
 
         assertRequestError(request, MeetingErrorCode.MEETING_ROOM_TIME_CONFLICT);
+    }
+
+    @Test
+    @DisplayName("주최자나 참여자에게 시간이 겹치는 회의가 있으면 409를 반환하고 저장하지 않는다")
+    void rejectsParticipantTimeConflict() {
+        // given
+        MeetingCreateRequestDTO request = roomRequest(4);
+        request.setParticipantIds(List.of(INVITEE_ID));
+        given(memberRepository.findById(HOST_ID)).willReturn(Optional.of(host));
+        given(meetingRoomRepository.findById(ROOM_ID)).willReturn(Optional.of(meetingRoom));
+        givenConflicts(Set.of(HOST_ID, INVITEE_ID), List.of(member(INVITEE_ID, "참여자")));
+
+        // when & then
+        assertRequestError(request, MeetingErrorCode.MEETING_PARTICIPANT_TIME_CONFLICT);
+        verify(meetingParticipantRepository, never()).save(any());
+        verifyNoInteractions(meetingInvitationService, notificationService);
+    }
+
+    @Test
+    @DisplayName("일정 중복을 조회하면 겹치는 회원의 ID와 이름을 반환한다")
+    void findParticipantConflicts() {
+        // given
+        givenConflicts(Set.of(HOST_ID, INVITEE_ID), List.of(host, member(INVITEE_ID, "참여자")));
+
+        // when
+        List<MeetingParticipantConflictResponseDTO> response =
+            meetingService.findParticipantConflicts(conflictRequest(END_AT, List.of(INVITEE_ID)), HOST_ID);
+
+        // then
+        assertThat(response)
+            .extracting(MeetingParticipantConflictResponseDTO::getMemberId,
+                MeetingParticipantConflictResponseDTO::getName)
+            .containsExactly(tuple(HOST_ID, "주최자"), tuple(INVITEE_ID, "참여자"));
+    }
+
+    @Test
+    @DisplayName("참여자를 보내지 않고 일정 중복을 조회하면 로그인 회원만 확인한다")
+    void findParticipantConflictsWithoutMemberIds() {
+        // given
+        givenConflicts(Set.of(HOST_ID), List.of(host));
+
+        // when & then
+        assertThat(meetingService.findParticipantConflicts(conflictRequest(END_AT, null), HOST_ID)).hasSize(1);
+    }
+
+    @Test
+    @DisplayName("일정 중복을 조회할 때 종료 시각이 시작 시각보다 늦지 않으면 400을 반환한다")
+    void rejectsInvalidTimeForParticipantConflicts() {
+        MeetingParticipantConflictRequestDTO request = conflictRequest(START_AT, null);
+
+        assertThatThrownBy(() -> meetingService.findParticipantConflicts(request, HOST_ID))
+            .isInstanceOfSatisfying(ResponseStatusException.class, exception -> {
+                assertThat(exception.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+                assertThat(exception.getReason()).isEqualTo(MeetingErrorCode.MEETING_INVALID_TIME.getMessage());
+            });
+        verifyNoInteractions(meetingParticipantRepository);
     }
 
     @Test
@@ -591,6 +650,20 @@ class MeetingServiceTest {
 
         assertThat(response.getLocation()).isEqualTo("강남역 카페");
         assertThat(response.getLocationDetail()).isNull();
+    }
+
+    private void givenConflicts(Set<Long> memberIds, List<Member> conflictingMembers) {
+        given(meetingParticipantRepository.findMembersWithOverlappingMeeting(memberIds,
+            List.of(InviteStatus.PENDING, InviteStatus.ACCEPTED),
+            List.of(MeetingStatus.CANCELED, MeetingStatus.ENDED), START_AT, END_AT)).willReturn(conflictingMembers);
+    }
+
+    private MeetingParticipantConflictRequestDTO conflictRequest(LocalDateTime endAt, List<Long> memberIds) {
+        MeetingParticipantConflictRequestDTO request = new MeetingParticipantConflictRequestDTO();
+        request.setStartAt(START_AT);
+        request.setEndAt(endAt);
+        request.setMemberIds(memberIds);
+        return request;
     }
 
     private Meeting savedExternalMeeting() {
