@@ -15,9 +15,8 @@
 --   2. dummy.sql     : 예시 데이터 넣기
 --   3. init-v2.sql   : 회원 생일 컬럼 지우기
 --   4. init-v3.sql   : 회의 전문을 transcripts 한 컬럼으로
---   5. dummy-v2.sql  : 예시 데이터 2판 (선택)
---   6. init-v4.sql   : 회의 방송 시작·종료 시각
---   7. init-v5.sql   : 이 파일 (위 순서까지 실행한 DB에 한 번만 실행)
+--   5. init-v4.sql   : 회의 방송 시작·종료 시각
+--   6. init-v5.sql   : 이 파일 (위 순서까지 실행한 DB에 한 번만 실행)
 --
 -- 실행 방법 (MySQL 8.0.16 이상, 저장소 루트에서)
 --   mysql -u root -p -e "source minty/src/main/resources/db/init-v5.sql"

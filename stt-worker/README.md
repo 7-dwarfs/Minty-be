@@ -10,7 +10,7 @@ FE는 워커를 부르지 않습니다. Spring(`minty/`)만 HTTP로 워커를 �
 | 역할 | 할 일 |
 |---|---|
 | 워커를 돌리는 PC (GPU가 있는 PC 한 대) | [설치](#설치) → [실행](#실행). 다른 팀원도 쓰게 하려면 [다른 PC에서 워커 쓰기](#다른-pc에서-워커-쓰기) |
-| 나머지 팀원 | 설치할 것이 없습니다. 워커 없이 개발하면 Spring 설정을 기본값(`STT_CLIENT=fake`) 그대로 두고, 워커 PC의 워커를 쓰려면 [팀원 PC 설정](#팀원-pc-설정)만 바꿉니다 |
+| 나머지 팀원 | 워커 PC의 워커를 쓰려면 [팀원 PC 설정](#팀원-pc-설정)을 따릅니다 |
 
 ## 준비물
 
@@ -76,7 +76,7 @@ powershell -ExecutionPolicy Bypass -File .\stt-worker\run.ps1
 
 ## Mac에서 실행 (CPU, 확인용)
 
-`setup.ps1`과 `run.ps1`은 Windows 전용입니다. faster-whisper(CTranslate2)는 GPU로 NVIDIA CUDA만 지원해서, Mac(Apple Silicon 포함)에서는 **CPU로만** 돌고 GPU PC보다 훨씬 느립니다. Mac 팀원은 평소에 `STT_CLIENT=fake`로 개발하고, 실제 변환이 필요하면 [팀원 PC 설정](#팀원-pc-설정)으로 GPU PC의 워커에 연결하는 것을 권장합니다. 직접 돌려 보려면 `stt-worker` 폴더에서(Python 3.12: `brew install python@3.12`):
+`setup.ps1`과 `run.ps1`은 Windows 전용입니다. faster-whisper(CTranslate2)는 GPU로 NVIDIA CUDA만 지원해서, Mac(Apple Silicon 포함)에서는 **CPU로만** 돌고 GPU PC보다 훨씬 느립니다. Mac 팀원은 [팀원 PC 설정](#팀원-pc-설정)으로 GPU PC의 워커에 연결할 수 있습니다. 직접 돌려 보려면 `stt-worker` 폴더에서(Python 3.12: `brew install python@3.12`):
 
 ```bash
 python3.12 -m venv .venv
@@ -108,14 +108,13 @@ GPU PC 한 대에서 워커를 돌리고, 같은 네트워크의 팀원이 그 �
 
 ### 팀원 PC 설정
 
-Spring 설정에서 **두 개**를 바꿉니다. 방화벽 설정은 필요 없습니다(Windows 방화벽은 나가는 연결을 막지 않습니다).
+Spring 설정에서 워커 주소를 바꿉니다. 방화벽 설정은 필요 없습니다(Windows 방화벽은 나가는 연결을 막지 않습니다).
 
 ```properties
-STT_CLIENT=whisper
 STT_WORKER_URL=http://워커-PC의-IP:9000
 ```
 
-`STT_CLIENT`를 바꾸지 않으면 기본값 `fake`가 그대로 쓰여서 워커를 부르지 않습니다.
+Spring은 실제 워커를 사용합니다.
 
 ### 연결이 안 될 때
 
@@ -132,9 +131,9 @@ STT_WORKER_URL=http://워커-PC의-IP:9000
 
 | 환경 변수 | 설정 키 | 기본값 | 설명 |
 |---|---|---|---|
-| `STT_CLIENT` | `stt.client` | `fake` | `fake`: 워커 없이 가짜 결과로 개발 / `whisper`: 워커 호출 |
 | `STT_WORKER_URL` | `stt.worker.url` | `http://localhost:9000` | 워커 주소 |
-| `STT_WORKER_TIMEOUT` | `stt.worker.timeout` | `5s` | 워커에 보내는 HTTP 요청 한 번의 제한 시간(변환 전체 시간이 아님) |
+| `STT_WORKER_TIMEOUT` | `stt.worker.timeout` | `5s` | 워커 연결 제한 시간 |
+| `STT_WORKER_TRANSCRIPTION_TIMEOUT` | `stt.worker.transcription-timeout` | `1h` | 변환 응답 대기 제한 시간 |
 
 ## 자주 막히는 문제
 

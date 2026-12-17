@@ -13,8 +13,7 @@
 --   2. dummy.sql     : 예시 데이터 넣기
 --   3. init-v2.sql   : 회원 생일 컬럼 지우기
 --   4. init-v3.sql   : 회의 전문을 한 컬럼에 저장
---   5. dummy-v2.sql  : 예시 데이터 2판 넣기 (선택)
---   6. init-v4.sql   : 이 파일 (init-v3.sql까지 실행한 DB에 한 번만 실행)
+--   5. init-v4.sql   : 이 파일 (init-v3.sql까지 실행한 DB에 한 번만 실행)
 --
 -- 실행 방법 (MySQL 8.0.16 이상, 저장소 루트에서)
 --   mysql -u root -p -e "source minty/src/main/resources/db/init-v4.sql"

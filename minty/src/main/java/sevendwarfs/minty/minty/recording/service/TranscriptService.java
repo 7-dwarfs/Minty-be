@@ -26,7 +26,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * 녹음을 텍스트로 바꾸는(STT) 작업의 상태를 DB에 기록합니다.
- * 워커 호출은 TranscriptSttScheduler가 트랜잭션 밖에서 하고, 이 서비스는 그 앞뒤의 짧은 트랜잭션만 맡습니다.
+ * 워커 호출은 트랜잭션 밖에서 하고, 이 서비스는 그 앞뒤의 짧은 트랜잭션만 맡습니다.
  * 워커 응답과 상태의 대응은 stt-worker/API.md의 "Spring 상태와의 대응"을 따릅니다.
  */
 @Slf4j
@@ -50,33 +50,35 @@ public class TranscriptService {
     public int createPendingTranscripts() {
         List<Recording> recordings = recordingRepository.findAllEndedWithoutTranscript();
         for (Recording recording : recordings) {
-            Transcript transcript = Transcript.builder().recording(recording).build();
-            Path file = fileStorage.resolve(recording.getFilePath());
-            if (!Files.isRegularFile(file)) {
-                transcript.fail(LocalDateTime.now());
-                log.warn("Recording file is missing. recordingId={}", recording.getId());
-            } else if (readSize(file) == 0) {
-                transcript.completeWithoutSpeech();
-            }
-            transcriptRepository.save(transcript);
+            createTranscript(recording);
         }
         return recordings.size();
     }
 
-    /*
-     * 워커는 GPU 한 대로 한 번에 하나씩 변환한다. 워커에 맡긴 작업(PROCESSING)이 있으면 보내지 않고,
-     * 없을 때 가장 오래된 PENDING 하나만 꺼낸다. 워커가 다시 켜져 작업을 잃어도 잃는 작업이 하나뿐이다.
-     */
     @Transactional
-    public Optional<TranscriptSubmitTarget> prepareNextSubmit() {
-        if (transcriptRepository.existsByStatus(TranscriptStatus.PROCESSING)) {
+    public Optional<TranscriptSubmitTarget> prepareRecordingSubmit(Long recordingId) {
+        Optional<Transcript> existing = transcriptRepository.findByRecordingId(recordingId);
+        Transcript transcript = existing.orElseGet(() -> createTranscript(recordingRepository.findById(recordingId)
+            .orElseThrow(() -> new IllegalStateException("녹음을 찾을 수 없습니다. recordingId=" + recordingId))));
+        if (transcript.getStatus() != TranscriptStatus.PENDING) {
             return Optional.empty();
         }
-        Optional<Transcript> pending = transcriptRepository.findFirstByStatusOrderByIdAsc(TranscriptStatus.PENDING);
-        if (pending.isEmpty()) {
-            return Optional.empty();
+        return prepareSubmit(transcript);
+    }
+
+    private Transcript createTranscript(Recording recording) {
+        Transcript transcript = Transcript.builder().recording(recording).build();
+        Path file = fileStorage.resolve(recording.getFilePath());
+        if (!Files.isRegularFile(file)) {
+            transcript.fail(LocalDateTime.now());
+            log.warn("Recording file is missing. recordingId={}", recording.getId());
+        } else if (readSize(file) == 0) {
+            transcript.completeWithoutSpeech();
         }
-        Transcript transcript = pending.get();
+        return transcriptRepository.save(transcript);
+    }
+
+    private Optional<TranscriptSubmitTarget> prepareSubmit(Transcript transcript) {
         Recording recording = transcript.getRecording();
         Path file = fileStorage.resolve(recording.getFilePath());
         // PENDING이 된 뒤 파일이 지워졌으면 보내지 않는다. 남겨 두면 매번 이 전사에서 막힌다.
@@ -90,50 +92,52 @@ public class TranscriptService {
     }
 
     @Transactional
-    public void startProcessing(Long transcriptId, String sttJobId) {
-        Transcript transcript = findTranscript(transcriptId);
-        transcript.startProcessing(sttJobId);
-        log.info("Transcript submitted to STT worker. transcriptId={}, sttJobId={}", transcriptId, sttJobId);
+    public void startSynchronousProcessing(Long transcriptId) {
+        findTranscript(transcriptId).startSynchronousProcessing();
     }
 
-    public List<TranscriptPollTarget> findProcessingJobs() {
-        return transcriptRepository.findAllByStatusOrderByIdAsc(TranscriptStatus.PROCESSING).stream()
-            .map(transcript -> new TranscriptPollTarget(transcript.getId(), transcript.getSttJobId()))
-            .toList();
-    }
-
-    /*
-     * 워커 조회 결과를 전사 상태에 반영한다. queued·processing은 그대로 두고 다음에 다시 묻는다.
-     * failed와 404는 같은 규칙(다시 시도 횟수를 세고, 상한이면 FAILED)으로 다룬다.
-     */
     @Transactional
-    public void applyResult(Long transcriptId, SttJobResult result) {
+    public void failSynchronousProcessing(Long transcriptId) {
+        Transcript transcript = findTranscript(transcriptId);
+        if (transcript.getStatus() == TranscriptStatus.PROCESSING) {
+            transcript.fail(LocalDateTime.now());
+        }
+    }
+
+    @Transactional
+    public void failInterruptedTranscripts() {
+        transcriptRepository.findAllByStatusOrderByIdAsc(TranscriptStatus.PROCESSING)
+            .forEach(transcript -> transcript.fail(LocalDateTime.now()));
+    }
+
+    public List<Long> findPendingRecordingIds() {
+        return transcriptRepository.findAllByStatusOrderByIdAsc(TranscriptStatus.PENDING).stream()
+            .map(transcript -> transcript.getRecording().getId()).toList();
+    }
+
+    // 반환 후 호출자가 커밋된 전사의 회의 ID로 회의록 생성을 시작한다.
+    @Transactional
+    public Optional<Long> applyResult(Long transcriptId, SttJobResult result) {
         Transcript transcript = findTranscript(transcriptId);
         if (transcript.getStatus() != TranscriptStatus.PROCESSING) {
-            return;
+            return Optional.empty();
         }
         switch (result.status()) {
-            case QUEUED, PROCESSING -> {
-            }
             case DONE -> {
                 transcript.complete(toContent(result.segments()));
                 log.info("Transcript completed. transcriptId={}, segmentCount={}",
                     transcriptId, result.segments().size());
+                return Optional.of(transcript.getRecording().getMeeting().getId());
             }
-            case FAILED, NOT_FOUND -> {
-                transcript.failAttempt(LocalDateTime.now());
-                log.warn("STT job did not finish. transcriptId={}, workerStatus={}, retryCount={}, status={}",
-                    transcriptId, result.status(), transcript.getRetryCount(), transcript.getStatus());
-            }
+            default -> throw new IllegalStateException("완료되지 않은 STT 결과입니다.");
         }
     }
 
     /*
-     * 상한을 넘어 FAILED가 된 전사를 호스트가 다시 변환한다. 그 회의의 FAILED 전사만 PENDING으로 되돌리고,
-     * 실제로 보내는 일은 스케줄러가 한다. 되돌릴 전사가 없으면 지금 상태와 맞지 않는 요청이라 409다.
+     * 호스트가 FAILED 전사를 PENDING으로 되돌린다. 컨트롤러가 커밋 후 변환을 다시 시작한다.
      */
     @Transactional
-    public void retryFailedTranscripts(Long meetingId, Long memberId) {
+    public List<Long> retryFailedTranscripts(Long meetingId, Long memberId) {
         Meeting meeting = meetingAccessRepository.findMeetingWithHost(meetingId)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "회의를 찾을 수 없습니다."));
 
@@ -149,6 +153,7 @@ public class TranscriptService {
 
         failedTranscripts.forEach(Transcript::retryTranscription);
         log.info("Failed transcripts queued again. meetingId={}, count={}", meetingId, failedTranscripts.size());
+        return failedTranscripts.stream().map(transcript -> transcript.getRecording().getId()).toList();
     }
 
     private Transcript findTranscript(Long transcriptId) {

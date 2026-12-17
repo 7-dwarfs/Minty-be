@@ -10,7 +10,7 @@
 
 백엔드 프로젝트 경로: `minty/`
 
-STT 워커 경로: `stt-worker/` (Python 3.12, faster-whisper). Spring만 HTTP로 부르고, GPU PC 한 대에서 돌립니다. 설치·실행·원격 접속 방법은 [`stt-worker/README.md`](stt-worker/README.md)에 있습니다. 워커가 없어도 기본 설정(`STT_CLIENT=fake`)으로 개발할 수 있습니다.
+STT 워커 경로: `stt-worker/` (Python 3.12, faster-whisper). Spring만 HTTP로 부르고, GPU PC 한 대에서 돌립니다. 설치·실행·원격 접속 방법은 [`stt-worker/README.md`](stt-worker/README.md)에 있습니다.
 
 
 | 구분                  | 기술 / 의존성                                           | 버전                     |

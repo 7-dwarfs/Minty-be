@@ -3,12 +3,15 @@ package sevendwarfs.minty.minty.common.websocket.config;
 import jakarta.servlet.ServletContext;
 import jakarta.websocket.server.ServerContainer;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.event.ContextRefreshedEvent;
 import org.springframework.context.event.EventListener;
+import org.springframework.util.StringUtils;
 import org.springframework.web.context.WebApplicationContext;
 import org.springframework.web.socket.config.annotation.EnableWebSocket;
 import org.springframework.web.socket.config.annotation.WebSocketConfigurer;
+import org.springframework.web.socket.config.annotation.WebSocketHandlerRegistration;
 import org.springframework.web.socket.config.annotation.WebSocketHandlerRegistry;
 import sevendwarfs.minty.minty.common.websocket.handler.WebsocketConnectionHandler;
 
@@ -18,6 +21,9 @@ import sevendwarfs.minty.minty.common.websocket.handler.WebsocketConnectionHandl
 public class WebsocketConfig implements WebSocketConfigurer {
 
     private final WebsocketConnectionHandler websocketConnectionHandler;
+
+    @Value("${frontend.origin:}")
+    private String frontendOrigin;
 
     // 이슈 #55의 메시지 크기 제한(64KB). 기본값 8KB에서는 큰 OFFER가 잘린다.
     private static final int MAX_MESSAGE_BUFFER_SIZE = 64 * 1024;
@@ -49,7 +55,10 @@ public class WebsocketConfig implements WebSocketConfigurer {
 
     @Override
     public void registerWebSocketHandlers(WebSocketHandlerRegistry registry) {
-        registry.addHandler(websocketConnectionHandler, "/ws")
-                .setAllowedOrigins("http://localhost:5173","http://192.168.10.35:5173");
+        WebSocketHandlerRegistration registration =
+                registry.addHandler(websocketConnectionHandler, "/ws");
+        if (StringUtils.hasText(frontendOrigin)) {
+            registration.setAllowedOrigins(frontendOrigin);
+        }
     }
 }

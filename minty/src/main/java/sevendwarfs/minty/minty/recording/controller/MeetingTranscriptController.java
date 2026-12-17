@@ -14,6 +14,7 @@ import org.springframework.web.server.ResponseStatusException;
 import sevendwarfs.minty.minty.common.dto.ApiResponse;
 import sevendwarfs.minty.minty.common.dto.ResponseMessage;
 import sevendwarfs.minty.minty.recording.service.TranscriptService;
+import sevendwarfs.minty.minty.recording.service.TranscriptSubmissionService;
 
 /**
  * 회의 전사(STT)를 다시 변환하는 요청을 받습니다. 전사 결과는 회의록 열람 API가 함께 돌려줍니다.
@@ -25,6 +26,7 @@ import sevendwarfs.minty.minty.recording.service.TranscriptService;
 public class MeetingTranscriptController {
 
     private final TranscriptService transcriptService;
+    private final TranscriptSubmissionService submissionService;
 
     @Operation(summary = "실패한 회의 전사 다시 변환 (호스트만)")
     @PostMapping("/{meetingId}/transcripts/retry")
@@ -34,7 +36,7 @@ public class MeetingTranscriptController {
         if (memberId == null) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED);
         }
-        transcriptService.retryFailedTranscripts(meetingId, memberId);
+        transcriptService.retryFailedTranscripts(meetingId, memberId).forEach(submissionService::submitRecording);
         return ResponseEntity.ok(ApiResponse.of(HttpStatus.OK, null, ResponseMessage.SUCCESS));
     }
 }

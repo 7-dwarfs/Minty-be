@@ -46,12 +46,13 @@ class RecordingStreamServiceTest {
 
     private final RecordingTicketStore ticketStore = new RecordingTicketStore();
     private final RecordingService recordingService = mock(RecordingService.class);
+    private final TranscriptSubmissionService submissionService = mock(TranscriptSubmissionService.class);
     private final WebSocketMessageSender messageSender = mock(WebSocketMessageSender.class);
     private final WebSocketMessageCodec codec = new WebSocketMessageCodec(JsonMapper.builder().build());
 
     private RecordingStreamService streamService() {
         return new RecordingStreamService(ticketStore, new RecordingFileStorage(storageDir.toString()),
-            recordingService, messageSender, codec);
+            recordingService, submissionService, messageSender, codec);
     }
 
     @Test
@@ -78,6 +79,9 @@ class RecordingStreamServiceTest {
         assertThat(session.getBinaryDomain()).isEqualTo(RecordingStreamService.DOMAIN);
         assertThat(Files.readAllBytes(storageDir.resolve(FILE_PATH))).isEqualTo(original);
         verify(recordingService).markEnded(RECORDING_ID);
+        org.mockito.InOrder order = org.mockito.Mockito.inOrder(recordingService, submissionService);
+        order.verify(recordingService).markEnded(RECORDING_ID);
+        order.verify(submissionService).submitRecording(RECORDING_ID);
     }
 
     @Test
