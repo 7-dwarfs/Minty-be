@@ -113,7 +113,7 @@ public class MemberService {
                 throw new MemberProfileException(HttpStatus.BAD_REQUEST, "INVALID_DEPARTMENT");
             }
         }
-        member.updateProfile(member.getName(), member.getEmail(), request.getPhone(), organization,
+        member.updateProfile(request.getName(), member.getEmail(), request.getPhone(), organization,
                 department, request.getPosition(), member.getNickname());
         return ProfileCreateResponse.from(member);
     }

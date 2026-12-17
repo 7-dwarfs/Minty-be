@@ -1,6 +1,7 @@
 package sevendwarfs.minty.minty.overview.controller;
 
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
@@ -14,8 +15,10 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
 import sevendwarfs.minty.minty.common.dto.ApiResponse;
 import sevendwarfs.minty.minty.common.dto.ResponseMessage;
+import sevendwarfs.minty.minty.overview.dto.DashboardCardResponse;
 import sevendwarfs.minty.minty.overview.dto.MeetingOverviewResponse;
 import sevendwarfs.minty.minty.overview.dto.OverviewSort;
 import sevendwarfs.minty.minty.overview.dto.PageResponse;
@@ -74,6 +77,18 @@ public class OverviewController {
         OverviewSort sort = OverviewSort.of(sortBy, direction);
         PageResponse<MeetingOverviewResponse> response =
             overviewService.findDepartmentMeetings(id, pageable, sort, absentOnly, keyword);
+        return ResponseEntity.ok(ApiResponse.of(HttpStatus.OK, response, ResponseMessage.SUCCESS));
+    }
+
+    @Operation(summary = "회의 카드 조회")
+    @GetMapping("/dashboard/card")
+    public ResponseEntity<ApiResponse<List<DashboardCardResponse>>> findCardMeetings(
+        @Parameter(hidden = true) @AuthenticationPrincipal Long memberId) {
+        if (memberId == null) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED);
+        }
+
+        List<DashboardCardResponse> response = overviewService.findCardMeetings(memberId);
         return ResponseEntity.ok(ApiResponse.of(HttpStatus.OK, response, ResponseMessage.SUCCESS));
     }
 
