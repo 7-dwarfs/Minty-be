@@ -418,6 +418,52 @@ class MeetingServiceTest {
         return room;
     }
 
+    @Test
+    @DisplayName("최대 인원을 현재 참여 인원보다 적게 바꾸면 400을 반환하고 회의를 바꾸지 않는다")
+    void rejectsMaxParticipantsBelowParticipantCount() {
+        Meeting meeting = savedRoomMeeting();
+        MeetingUpdateRequestDTO request = new MeetingUpdateRequestDTO();
+        request.setMaxParticipants(2);
+        given(meetingRepository.findById(MEETING_ID)).willReturn(Optional.of(meeting));
+        given(meetingParticipantRepository.countByMeetingIdAndInviteStatusIn(
+            MEETING_ID, List.of(InviteStatus.PENDING, InviteStatus.ACCEPTED))).willReturn(3L);
+
+        assertThatThrownBy(() -> meetingService.updateMeeting(MEETING_ID, request, HOST_ID))
+            .isInstanceOfSatisfying(ResponseStatusException.class, exception -> {
+                assertThat(exception.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+                assertThat(exception.getReason()).isEqualTo("최대 참여 인원은 현재 참여 인원(3명)보다 적을 수 없습니다.");
+            });
+        assertThat(meeting.getMaxParticipants()).isEqualTo(4);
+    }
+
+    @Test
+    @DisplayName("최대 인원을 현재 참여 인원과 같게 바꾸면 수정한다")
+    void updatesMaxParticipantsEqualToParticipantCount() {
+        Meeting meeting = savedRoomMeeting();
+        MeetingUpdateRequestDTO request = new MeetingUpdateRequestDTO();
+        request.setMaxParticipants(3);
+        given(meetingRepository.findById(MEETING_ID)).willReturn(Optional.of(meeting));
+        given(meetingParticipantRepository.countByMeetingIdAndInviteStatusIn(
+            MEETING_ID, List.of(InviteStatus.PENDING, InviteStatus.ACCEPTED))).willReturn(3L);
+
+        MeetingResponseDTO response = meetingService.updateMeeting(MEETING_ID, request, HOST_ID);
+
+        assertThat(response.getMaxParticipants()).isEqualTo(3);
+    }
+
+    @Test
+    @DisplayName("최대 인원을 보내지 않은 수정은 참여 인원을 세지 않는다")
+    void skipsParticipantCountWithoutMaxParticipants() {
+        Meeting meeting = savedRoomMeeting();
+        MeetingUpdateRequestDTO request = new MeetingUpdateRequestDTO();
+        request.setTitle("바뀐 회의");
+        given(meetingRepository.findById(MEETING_ID)).willReturn(Optional.of(meeting));
+
+        meetingService.updateMeeting(MEETING_ID, request, HOST_ID);
+
+        verify(meetingParticipantRepository, never()).countByMeetingIdAndInviteStatusIn(any(), any());
+    }
+
     private Meeting savedRoomMeeting() {
         Meeting meeting = Meeting.builder().host(host).meetingRoom(meetingRoom).title("주간 회의")
             .maxParticipants(4).startAt(START_AT).endAt(END_AT).build();
