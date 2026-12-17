@@ -155,6 +155,11 @@ public class Meeting {
         this.locationDetail = locationDetail;
     }
 
+    // 외부 장소는 그대로 두고 상세 안내만 바꾼다 (null이면 상세 안내를 비운다)
+    public void changeLocationDetail(String locationDetail) {
+        this.locationDetail = locationDetail;
+    }
+
     // 회의를 취소한다
     public void cancel() {
         this.status = MeetingStatus.CANCELED;
