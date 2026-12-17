@@ -11,9 +11,6 @@
 -- 실행 방법 (저장소 루트에서)
 --   MySQL Workbench: File > Open SQL Script로 이 파일을 열고 전체 실행
 --   명령 줄: mysql -u root -p -e "source minty/src/main/resources/db/dummy.sql"
---
--- 스키마가 바뀌면
---   이 파일은 그대로 두고 dummy-v2.sql, dummy-v3.sql처럼 번호를 붙인 파일을 더합니다.
 
 SET NAMES utf8mb4;
 USE minty;

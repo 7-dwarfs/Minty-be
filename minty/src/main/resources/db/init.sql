@@ -21,7 +21,6 @@
 --
 -- 스키마가 바뀌면
 --   이 파일은 그대로 두고 init-v2.sql, init-v3.sql처럼 번호를 붙인 파일을 더합니다.
---   예시 데이터도 dummy-v2.sql, dummy-v3.sql처럼 더합니다.
 
 SET NAMES utf8mb4;
 
