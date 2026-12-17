@@ -36,6 +36,8 @@ import sevendwarfs.minty.minty.meeting.entity.MeetingParticipant;
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class MinutesRevision {
 
+    private static final int INITIAL_REVISION_NO = 1;
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
@@ -77,5 +79,47 @@ public class MinutesRevision {
         this.editor = editor;
         this.changeType = changeType;
         this.restoredFromRevisionNo = restoredFromRevisionNo;
+    }
+
+    public static MinutesRevision aiGenerated(Minutes minutes, String content) {
+        return create(minutes, INITIAL_REVISION_NO, content, null, RevisionChangeType.AI_GENERATED, null);
+    }
+
+    public static MinutesRevision edit(Minutes minutes, Integer revisionNo, String content,
+            MeetingParticipant editor) {
+        return create(minutes, revisionNo, content, editor, RevisionChangeType.EDIT, null);
+    }
+
+    public static MinutesRevision restore(Minutes minutes, Integer revisionNo, String content,
+            MeetingParticipant editor, Integer fromNo) {
+        return create(minutes, revisionNo, content, editor, RevisionChangeType.RESTORE, fromNo);
+    }
+
+    public static MinutesRevision comment(Minutes minutes, Integer revisionNo, String content,
+            MeetingParticipant editor) {
+        return create(minutes, revisionNo, content, editor, RevisionChangeType.COMMENT, null);
+    }
+
+    private static MinutesRevision create(Minutes minutes, Integer revisionNo, String content,
+            MeetingParticipant editor, RevisionChangeType changeType, Integer restoredFromRevisionNo) {
+        if (minutes == null || revisionNo == null || revisionNo < INITIAL_REVISION_NO
+                || content == null || content.isBlank()) {
+            throw new IllegalArgumentException("회의록과 기록 번호와 문서가 필요합니다.");
+        }
+        if ((changeType == RevisionChangeType.AI_GENERATED) != (editor == null)) {
+            throw new IllegalArgumentException("사용자가 만든 기록에는 수정자가 필요합니다.");
+        }
+        if ((changeType == RevisionChangeType.RESTORE) != (restoredFromRevisionNo != null)
+                || (restoredFromRevisionNo != null && restoredFromRevisionNo < INITIAL_REVISION_NO)) {
+            throw new IllegalArgumentException("되돌리기 기록에는 원래 기록 번호가 필요합니다.");
+        }
+        return MinutesRevision.builder()
+                .minutes(minutes)
+                .revisionNo(revisionNo)
+                .content(content)
+                .editor(editor)
+                .changeType(changeType)
+                .restoredFromRevisionNo(restoredFromRevisionNo)
+                .build();
     }
 }

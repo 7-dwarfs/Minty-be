@@ -55,13 +55,14 @@ public class MeetingMinutesService {
         MeetingParticipant viewer = accessibleMeeting.loginParticipant();
         boolean canEdit = MinutesAccessService.canRead(viewer)
                 && !MinutesAccessService.isWithdrawn(viewer)
-                && minutes.getStatus() == MinutesStatus.COMPLETED;
+                && minutes.getStatus() == MinutesStatus.COMPLETED && minutes.getPublishedAt() == null;
+        boolean canPublish = canEdit && viewer.getRole() == ParticipantRole.HOST;
 
         return new MeetingMinutesResponseDTO(
                 toMeetingDTO(accessibleMeeting.meeting(), participants),
                 findTranscript(meetingId),
                 minutes,
-                new ViewerDTO(viewer.getId(), displayName(viewer), canEdit));
+                new ViewerDTO(viewer.getId(), displayName(viewer), canEdit, canPublish));
     }
 
     private MeetingDTO toMeetingDTO(Meeting meeting, List<MeetingParticipant> participants) {
@@ -93,13 +94,18 @@ public class MeetingMinutesService {
     private MinutesDTO findMinutes(Long meetingId, Map<Long, MeetingParticipant> participantsById) {
         Minutes minutes = minutesRepository.findByMeetingId(meetingId).orElse(null);
         if (minutes == null || minutes.getStatus() != MinutesStatus.COMPLETED) {
-            return new MinutesDTO(minutes == null ? null : minutes.getStatus(), null, null, null, null);
+            boolean failed = minutes != null && minutes.getStatus() == MinutesStatus.FAILED;
+            return new MinutesDTO(minutes == null ? null : minutes.getStatus(), null, null, null,
+                    failed ? minutes.getUpdatedAt() : null, failed ? minutes.getFailedAt() : null, null, null);
         }
         MeetingParticipant editor = minutes.getLastEditor() == null
                 ? null : participantsById.get(minutes.getLastEditor().getId());
         JsonNode content = readCompletedContent(minutes);
+        Long publisherId = minutes.getPublishedBy() == null ? null : minutes.getPublishedBy().getId();
+        MeetingParticipant publisher = participantsById.get(publisherId);
         return new MinutesDTO(minutes.getStatus(), content, minutes.getVersion(),
-                editor == null ? null : toParticipantNameDTO(editor), minutes.getUpdatedAt());
+                editor == null ? null : toParticipantNameDTO(editor), minutes.getUpdatedAt(),
+                null, minutes.getPublishedAt(), publisher == null ? null : toParticipantNameDTO(publisher));
     }
 
     private JsonNode readCompletedContent(Minutes minutes) {

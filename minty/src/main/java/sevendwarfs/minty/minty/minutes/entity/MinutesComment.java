@@ -12,6 +12,8 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 import java.time.LocalDateTime;
+import java.util.Objects;
+import java.util.UUID;
 import lombok.AccessLevel;
 import lombok.Builder;
 import lombok.Getter;
@@ -81,5 +83,50 @@ public class MinutesComment {
         this.anchorId = anchorId;
         this.quotedText = quotedText;
         this.content = content;
+    }
+
+    public static MinutesComment root(Minutes minutes, MeetingParticipant author, String anchorId,
+            String quotedText, String content) {
+        if (anchorId == null || !UUID.fromString(anchorId).toString().equalsIgnoreCase(anchorId)
+                || quotedText == null || quotedText.length() > 500) {
+            throw new IllegalArgumentException("원 의견에는 고정점과 인용문이 필요합니다.");
+        }
+        requireValid(minutes, author, content);
+        return MinutesComment.builder()
+                .minutes(minutes)
+                .author(author)
+                .anchorId(UUID.fromString(anchorId).toString())
+                .quotedText(quotedText)
+                .content(content)
+                .build();
+    }
+
+    public static MinutesComment reply(Minutes minutes, MeetingParticipant author, MinutesComment parent,
+            String content) {
+        if (parent == null || parent.getParent() != null || parent.getDeletedAt() != null || minutes == null
+                || (parent.getMinutes() != minutes && (minutes.getId() == null
+                        || !Objects.equals(parent.getMinutes().getId(), minutes.getId())))) {
+            throw new IllegalArgumentException("같은 회의록의 삭제되지 않은 원 의견에만 답글을 쓸 수 있습니다.");
+        }
+        requireValid(minutes, author, content);
+        return MinutesComment.builder()
+                .minutes(minutes)
+                .author(author)
+                .parent(parent)
+                .content(content)
+                .build();
+    }
+
+    private static void requireValid(Minutes minutes, MeetingParticipant author, String content) {
+        if (minutes == null || author == null) {
+            throw new IllegalArgumentException("회의록과 작성자가 필요합니다.");
+        }
+        if (content == null || content.isBlank() || content.length() > 2000) {
+            throw new IllegalArgumentException("의견은 공백이 아닌 2000자 이하여야 합니다.");
+        }
+    }
+
+    public void delete(LocalDateTime now) {
+        this.deletedAt = Objects.requireNonNull(now);
     }
 }

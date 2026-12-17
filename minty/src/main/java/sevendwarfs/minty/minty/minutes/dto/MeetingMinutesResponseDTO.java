@@ -68,6 +68,9 @@ public class MeetingMinutesResponseDTO {
         private final Integer version;
         private final ParticipantNameDTO lastEditor;
         private final LocalDateTime updatedAt;
+        private final LocalDateTime failedAt;
+        private final LocalDateTime publishedAt;
+        private final ParticipantNameDTO publishedBy;
     }
 
     @Getter
@@ -77,5 +80,6 @@ public class MeetingMinutesResponseDTO {
         private final Long participantId;
         private final String name;
         private final boolean canEdit;
+        private final boolean canPublish;
     }
 }
