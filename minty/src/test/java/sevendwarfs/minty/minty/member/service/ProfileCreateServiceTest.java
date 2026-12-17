@@ -37,7 +37,7 @@ class ProfileCreateServiceTest {
     private MemberService memberService;
 
     @Test
-    @DisplayName("유효한 요청은 기존 이름과 이메일을 유지하고 프로필을 완료한다")
+    @DisplayName("유효한 요청은 제출한 이름을 저장하고 기존 이메일을 유지하며 프로필을 완료한다")
     void createsProfile() {
         // given
         Member member = newMember();
@@ -51,7 +51,7 @@ class ProfileCreateServiceTest {
         var response = memberService.createProfile(1L, request);
 
         // then
-        assertThat(member.getName()).isEqualTo("민트");
+        assertThat(member.getName()).isEqualTo("새 이름");
         assertThat(member.getEmail()).isEqualTo("mint@example.com");
         assertThat(member.getPhone()).isEqualTo("01012345678");
         assertThat(member.isProfileCompleted()).isTrue();
@@ -60,7 +60,7 @@ class ProfileCreateServiceTest {
     }
 
     @Test
-    @DisplayName("이름과 이메일이 없어도 전화번호와 소속을 저장하면 프로필을 완료한다")
+    @DisplayName("OAuth 이름과 이메일이 없어도 제출한 이름으로 프로필을 완료한다")
     void createsProfileWithoutNameAndEmail() {
         // given
         Member member = Member.builder().provider(AuthProvider.GITHUB).providerId("456").build();
@@ -75,7 +75,7 @@ class ProfileCreateServiceTest {
         // then
         assertThat(member.getPhone()).isEqualTo("01012345678");
         assertThat(member.getOrganization()).isSameAs(organization);
-        assertThat(member.getName()).isNull();
+        assertThat(member.getName()).isEqualTo("새 이름");
         assertThat(member.getEmail()).isNull();
         assertThat(member.isProfileCompleted()).isTrue();
         assertThat(response.isProfileCompleted()).isTrue();
@@ -105,6 +105,7 @@ class ProfileCreateServiceTest {
 
     private ProfileCreateRequest request(Long organizationId) {
         ProfileCreateRequest request = new ProfileCreateRequest();
+        request.setName("새 이름");
         request.setPhone("01012345678");
         request.setOrganizationId(organizationId);
         return request;
