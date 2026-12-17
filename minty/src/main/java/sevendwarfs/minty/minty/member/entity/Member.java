@@ -26,7 +26,7 @@ import org.hibernate.annotations.UpdateTimestamp;
  * - 이름·이메일은 로그인 후에도 비어 있을 수 있으며, 프로필 수정에서 채웁니다.
  * - 전화번호·소속을 저장하면 profileCompleted가 true가 됩니다.
  * - 프로필 사진은 파일이 아니라 OAuth 제공자가 준 사진 주소만 저장합니다.
- * - 탈퇴하면 status가 WITHDRAWN이 되고 개인정보와 소속·부서를 비웁니다. 행은 지우지 않습니다.
+ * - 탈퇴하면 개인정보와 소속을 유지한 채 status를 WITHDRAWN으로 바꾸고 탈퇴 시각을 기록합니다.
  */
 @Entity
 @Table(name = "members", uniqueConstraints = {
@@ -108,13 +108,7 @@ public class Member {
         }
         this.name = name;
         this.email = email;
-        this.phone = null;
-        this.nickname = null;
-        this.organization = null;
-        this.department = null;
-        this.jobTitle = null;
         this.profileImageUrl = profileImageUrl;
-        this.profileCompleted = false;
         this.status = MemberStatus.ACTIVE;
         this.withdrawnAt = null;
     }
@@ -136,6 +130,14 @@ public class Member {
 
     public void updateProfileImageUrl(String profileImageUrl) {
         this.profileImageUrl = profileImageUrl;
+    }
+
+    public void withdraw(LocalDateTime withdrawnAt) {
+        if (this.status != MemberStatus.ACTIVE || this.withdrawnAt != null) {
+            throw new IllegalStateException("활성 회원만 탈퇴할 수 있습니다.");
+        }
+        this.status = MemberStatus.WITHDRAWN;
+        this.withdrawnAt = withdrawnAt;
     }
 
 }
