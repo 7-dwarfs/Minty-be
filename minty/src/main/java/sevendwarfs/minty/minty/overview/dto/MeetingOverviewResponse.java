@@ -30,14 +30,17 @@ public class MeetingOverviewResponse {
     private final LocalDateTime startAt;
     private final MeetingStatus meetingStatus;
     private final MinutesStatus minuteStatus;
+    // 회의록이 배포됐으면 true, 배포 전이거나 회의록이 없으면 false
+    private final boolean minutesPublished;
     // 로그인 회원이 개설한 회의면 HOST, 초대를 수락했으면 ATTENDEE, 그 밖에는 null
     private final ParticipantRole myRole;
 
-    public static MeetingOverviewResponse from(Meeting meeting, MinutesStatus minutes, ParticipantRole myRole) {
+    public static MeetingOverviewResponse from(Meeting meeting, MinutesStatus minutes, boolean minutesPublished,
+            ParticipantRole myRole) {
         MeetingRoom meetingRoom = meeting.getMeetingRoom();
         String meetingRoomName = meetingRoom == null ? null : meetingRoom.getName();
         return new MeetingOverviewResponse(meeting.getId(), meeting.getTitle(), meeting.getLocation(),
-                meetingRoomName, meeting.getStartAt(), meeting.getStatus(), minutes, myRole);
+                meetingRoomName, meeting.getStartAt(), meeting.getStatus(), minutes, minutesPublished, myRole);
     }
 
 
