@@ -23,10 +23,10 @@ import org.hibernate.annotations.UpdateTimestamp;
 /**
  * 회원입니다. members 테이블. 사람의 첫 번째 겹이고, 회의에서는 MeetingParticipant(참여자)로 나타납니다.
  * - 소셜 로그인(provider + providerId)으로 가입하며 둘을 합친 값이 하나뿐입니다.
- * - 이름·이메일·전화번호·소속은 프로필 필수지만, 로그인 직후에는 비어 있어 컬럼은 NULL을 허용합니다.
- *   모두 채우면 profileCompleted가 true가 됩니다.
+ * - 이름·이메일은 로그인 후에도 비어 있을 수 있으며, 프로필 수정에서 채웁니다.
+ * - 전화번호·소속을 저장하면 profileCompleted가 true가 됩니다.
  * - 프로필 사진은 파일이 아니라 OAuth 제공자가 준 사진 주소만 저장합니다.
- * - 탈퇴하면 status가 WITHDRAWN이 되고 개인정보와 소속·부서를 비웁니다. 행은 지우지 않습니다.
+ * - 탈퇴하면 개인정보와 소속을 유지한 채 status를 WITHDRAWN으로 바꾸고 탈퇴 시각을 기록합니다.
  */
 @Entity
 @Table(name = "members", uniqueConstraints = {
@@ -108,13 +108,7 @@ public class Member {
         }
         this.name = name;
         this.email = email;
-        this.phone = null;
-        this.nickname = null;
-        this.organization = null;
-        this.department = null;
-        this.jobTitle = null;
         this.profileImageUrl = profileImageUrl;
-        this.profileCompleted = false;
         this.status = MemberStatus.ACTIVE;
         this.withdrawnAt = null;
     }
@@ -130,14 +124,20 @@ public class Member {
         this.department = department;
         this.jobTitle = jobTitle;
         this.nickname = nickname;
-        this.profileCompleted = name != null && !name.isBlank()
-            && email != null && !email.isBlank()
-            && phone != null && !phone.isBlank()
+        this.profileCompleted = phone != null && !phone.isBlank()
             && this.organization != null;
     }
 
     public void updateProfileImageUrl(String profileImageUrl) {
         this.profileImageUrl = profileImageUrl;
+    }
+
+    public void withdraw(LocalDateTime withdrawnAt) {
+        if (this.status != MemberStatus.ACTIVE || this.withdrawnAt != null) {
+            throw new IllegalStateException("활성 회원만 탈퇴할 수 있습니다.");
+        }
+        this.status = MemberStatus.WITHDRAWN;
+        this.withdrawnAt = withdrawnAt;
     }
 
 }

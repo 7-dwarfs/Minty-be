@@ -11,6 +11,10 @@ public class BroadcastRoom {
 
     private final long meetingId;
     private String hostPeerId;
+    // 주최자 연결이 끊겨 유예 중인 상태. 방과 시청자는 유지하고
+    // 유예 안에 주최자가 다시 JOIN하면 새 세션으로 교체한다.
+    private boolean hostDisconnected;
+    private MediaState mediaState = new MediaState(false, false);
 
     private final Set<String> viewerPeerIds =
         ConcurrentHashMap.newKeySet();
@@ -62,11 +66,49 @@ public class BroadcastRoom {
         // 호스트가 나간 경우
         if (Objects.equals(hostPeerId, peerId)) {
             hostPeerId = null;
+            hostDisconnected = false;
             return true;
         }
 
         // 시청자가 나간 경우
         return viewerPeerIds.remove(peerId);
+    }
+
+    /*
+     * 주최자 연결이 끊겼을 때 방을 바로 닫지 않고 유예 상태로 둔다.
+     * 이미 유예 중이거나 주최자가 아니면 false를 반환한다.
+     */
+    public synchronized boolean markHostDisconnected(String peerId) {
+        if (!Objects.equals(hostPeerId, peerId) || hostDisconnected) {
+            return false;
+        }
+        hostDisconnected = true;
+        // 끊긴 주최자의 송출은 더 이상 유효하지 않으므로 상태를 초기화한다.
+        // 재접속한 주최자가 다시 송출을 시작하면 MEDIA_STATE로 공유된다.
+        mediaState = new MediaState(false, false);
+        return true;
+    }
+
+    public synchronized boolean isHostDisconnected() {
+        return hostDisconnected;
+    }
+
+    /*
+     * 유예 중이거나 기존 세션이 살아 있는 주최자를 새 peer로 교체한다.
+     * 교체된 이전 hostPeerId를 반환하고, 교체할 수 없으면 null을 반환한다.
+     * 호출 전에 주최자 본인임이 검증돼 있어야 한다.
+     */
+    public synchronized String replaceHost(String newPeerId) {
+        if (hostPeerId == null
+            || Objects.equals(hostPeerId, newPeerId)
+            || viewerPeerIds.contains(newPeerId)) {
+            return null;
+        }
+        String previousHostPeerId = hostPeerId;
+        hostPeerId = newPeerId;
+        hostDisconnected = false;
+        mediaState = new MediaState(false, false);
+        return previousHostPeerId;
     }
 
     public synchronized boolean isHost(String peerId) {
@@ -104,7 +146,25 @@ public class BroadcastRoom {
         return meetingId;
     }
 
+    /* 호스트의 media-state(음성송출, 화면송출)을 관리하고 시청자에게 보여준다*/
+    public synchronized void updateMediaState(
+        boolean micEnabled,
+        boolean screenEnabled
+    ) {
+        this.mediaState = new MediaState(micEnabled, screenEnabled);
+    }
+
+    public synchronized MediaState getMediaState() {
+        return mediaState;
+    }
+
     public synchronized String getHostPeerId() {
         return hostPeerId;
+    }
+
+    public record MediaState(
+        boolean micEnabled,
+        boolean screenEnabled
+    ) {
     }
 }

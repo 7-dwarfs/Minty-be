@@ -1,0 +1,12 @@
+# Python 3.12 (setup.ps1이 확인합니다)
+# GPU를 쓰려면 cuBLAS(CUDA 12.8 이상)와 cuDNN 9 DLL이 PATH에 있어야 합니다 (README 참고)
+faster-whisper==1.2.1
+ctranslate2>=4.9.2
+# PyAV 19부터 av.open()이 metadata_errors 인자를 받지 않는데, faster-whisper 1.2.1의 decode_audio는 이 인자를 넘깁니다.
+# 그래서 19가 깔리면 webm/m4a를 열 때 TypeError가 납니다 (2026-12-14 확인: 19.0.2, 19.1.0 실패 / 18.1.1 정상).
+# faster-whisper가 고쳐지면 이 상한을 지웁니다.
+av>=11,<19
+fastapi
+uvicorn
+# UploadFile(파일 업로드)을 받으려면 필요합니다. 없으면 POST /transcriptions가 있는 app.py를 불러올 때 오류가 납니다.
+python-multipart

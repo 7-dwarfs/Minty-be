@@ -15,6 +15,8 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 
 import java.util.Collections;
+import sevendwarfs.minty.minty.member.entity.MemberStatus;
+import sevendwarfs.minty.minty.member.repository.MemberRepository;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
@@ -26,13 +28,15 @@ import static org.mockito.Mockito.when;
 class JwtAuthenticationFilterTest {
 
     private JwtTokenProvider jwtTokenProvider;
+    private MemberRepository memberRepository;
     private JwtAuthenticationFilter jwtAuthenticationFilter;
 
     @BeforeEach
     void setUp() {
         SecurityContextHolder.clearContext();
         jwtTokenProvider = mock(JwtTokenProvider.class);
-        jwtAuthenticationFilter = new JwtAuthenticationFilter(jwtTokenProvider);
+        memberRepository = mock(MemberRepository.class);
+        jwtAuthenticationFilter = new JwtAuthenticationFilter(jwtTokenProvider, memberRepository);
     }
 
     @AfterEach
@@ -51,6 +55,7 @@ class JwtAuthenticationFilterTest {
         when(jwtTokenProvider.resolveToken("Bearer valid-token")).thenReturn("valid-token");
         when(jwtTokenProvider.parseClaims("valid-token")).thenReturn(claims);
         when(jwtTokenProvider.getMemberId(claims)).thenReturn(15L);
+        when(memberRepository.existsByIdAndStatusAndWithdrawnAtIsNull(15L, MemberStatus.ACTIVE)).thenReturn(true);
 
         // when
         jwtAuthenticationFilter.doFilter(request, response, filterChain);
@@ -64,6 +69,26 @@ class JwtAuthenticationFilterTest {
         assertThat(filterChain.getRequest()).isSameAs(request);
         verify(jwtTokenProvider, times(1)).parseClaims("valid-token");
         verify(jwtTokenProvider, times(1)).getMemberId(claims);
+    }
+
+    @Test
+    @DisplayName("탈퇴 회원의 액세스 토큰은 401로 거부한다")
+    void withdrawnMemberTokenReturnsUnauthorized() throws Exception {
+        MockHttpServletRequest request = requestWithAuthorization("Bearer withdrawn-token");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        MockFilterChain filterChain = new MockFilterChain();
+        Claims claims = mock(Claims.class);
+        when(jwtTokenProvider.resolveToken("Bearer withdrawn-token")).thenReturn("withdrawn-token");
+        when(jwtTokenProvider.parseClaims("withdrawn-token")).thenReturn(claims);
+        when(jwtTokenProvider.getMemberId(claims)).thenReturn(15L);
+        when(memberRepository.existsByIdAndStatusAndWithdrawnAtIsNull(15L, MemberStatus.ACTIVE)).thenReturn(false);
+
+        jwtAuthenticationFilter.doFilter(request, response, filterChain);
+
+        assertThat(response.getStatus()).isEqualTo(401);
+        assertThat(response.getContentAsString()).contains("UNAUTHORIZED");
+        assertThat(SecurityContextHolder.getContext().getAuthentication()).isNull();
+        assertThat(filterChain.getRequest()).isNull();
     }
 
     @Test
@@ -85,8 +110,8 @@ class JwtAuthenticationFilterTest {
     }
 
     @Test
-    @DisplayName("유효하지 않은 액세스 토큰이면 인증정보 없이 다음 필터로 진행한다")
-    void invalidAccessTokenContinuesWithoutAuthentication() throws Exception {
+    @DisplayName("유효하지 않은 액세스 토큰이면 401 응답을 반환한다")
+    void invalidAccessTokenReturnsUnauthorized() throws Exception {
         // given
         MockHttpServletRequest request = requestWithAuthorization("Bearer invalid-token");
         MockHttpServletResponse response = new MockHttpServletResponse();
@@ -100,7 +125,9 @@ class JwtAuthenticationFilterTest {
 
         // then
         assertThat(SecurityContextHolder.getContext().getAuthentication()).isNull();
-        assertThat(filterChain.getRequest()).isSameAs(request);
+        assertThat(response.getStatus()).isEqualTo(401);
+        assertThat(response.getContentAsString()).contains("INVALID_TOKEN");
+        assertThat(filterChain.getRequest()).isNull();
         verify(jwtTokenProvider, never()).getMemberId(org.mockito.ArgumentMatchers.any(Claims.class));
     }
 
@@ -120,6 +147,7 @@ class JwtAuthenticationFilterTest {
 
         // then
         assertThat(response.getStatus()).isEqualTo(401);
+        assertThat(response.getContentAsString()).contains("TOKEN_EXPIRED");
         assertThat(SecurityContextHolder.getContext().getAuthentication()).isNull();
         assertThat(filterChain.getRequest()).isNull();
     }

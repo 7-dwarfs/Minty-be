@@ -18,12 +18,15 @@ import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
 import java.util.Collections;
+import sevendwarfs.minty.minty.member.entity.MemberStatus;
+import sevendwarfs.minty.minty.member.repository.MemberRepository;
 
 @RequiredArgsConstructor
 @Slf4j
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     private final JwtTokenProvider jwtTokenProvider;
+    private final MemberRepository memberRepository;
 
     @Override
     protected void doFilterInternal(
@@ -40,6 +43,11 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 Claims claims = jwtTokenProvider.parseClaims(accessToken);
                 jwtTokenProvider.validateClaims(claims);
                 Long memberId = jwtTokenProvider.getMemberId(claims);
+                if (memberId == null || !memberRepository.existsByIdAndStatusAndWithdrawnAtIsNull(
+                        memberId, MemberStatus.ACTIVE)) {
+                    JwtSecurityErrorResponse.write(response, HttpStatus.UNAUTHORIZED, "UNAUTHORIZED");
+                    return;
+                }
                 Authentication authentication = new UsernamePasswordAuthenticationToken(
                         memberId,
                         null,
@@ -49,10 +57,12 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 SecurityContextHolder.getContext().setAuthentication(authentication);
             } catch (ExpiredJwtException exception) {
                 log.debug("JWT 인증에 실패했습니다. exception={}", exception.getClass().getSimpleName());
-                response.sendError(HttpStatus.UNAUTHORIZED.value());
+                JwtSecurityErrorResponse.write(response, HttpStatus.UNAUTHORIZED, "TOKEN_EXPIRED");
                 return;
             } catch (JwtException | IllegalArgumentException exception) {
                 log.debug("JWT 인증에 실패했습니다. exception={}", exception.getClass().getSimpleName());
+                JwtSecurityErrorResponse.write(response, HttpStatus.UNAUTHORIZED, "INVALID_TOKEN");
+                return;
             }
         }
 

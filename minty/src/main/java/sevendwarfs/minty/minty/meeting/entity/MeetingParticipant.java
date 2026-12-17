@@ -38,6 +38,7 @@ import sevendwarfs.minty.minty.member.entity.Member;
 public class MeetingParticipant {
 
     @Id
+    // 저장 어노테이션 (방법 = DB의 자동 번호 기능)
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
@@ -72,6 +73,11 @@ public class MeetingParticipant {
         this.meeting = meeting;
         this.member = member;
         this.role = role;
+        this.inviteStatus = inviteStatus;
+    }
+
+    // 초대에 응답한다 (수락 또는 거절)
+    public void respond(InviteStatus inviteStatus) {
         this.inviteStatus = inviteStatus;
     }
 }

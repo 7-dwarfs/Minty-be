@@ -96,14 +96,15 @@ class AuthServiceIntegrationTest {
     }
 
     @Test
-    @DisplayName("탈퇴 후 재가입하면 기존 회원 행을 재활성화하고 OAuth 정보를 다시 저장한다")
+    @DisplayName("탈퇴 후 같은 OAuth 계정으로 로그인하면 기존 회원을 재활성화하고 회원 정보를 유지한다")
     void reactivatesExistingMemberAfterWithdrawal() {
         // given
         mockProfile(102);
         Long oldId = login().getMemberId();
         jdbc.update("""
             UPDATE members SET status = 'WITHDRAWN', withdrawn_at = CURRENT_TIMESTAMP,
-                name = NULL, email = NULL, profile_image_url = NULL WHERE id = ?
+                phone = '01012345678', nickname = '민트별명', job_title = '개발자', profile_completed = TRUE
+            WHERE id = ?
             """, oldId);
 
         // when
@@ -118,7 +119,10 @@ class AuthServiceIntegrationTest {
         assertThat(member.getName()).isEqualTo("민트");
         assertThat(member.getEmail()).isEqualTo("minty@example.org");
         assertThat(member.getProfileImageUrl()).isEqualTo("https://example.org/avatar");
-        assertThat(member.isProfileCompleted()).isFalse();
+        assertThat(member.getPhone()).isEqualTo("01012345678");
+        assertThat(member.getNickname()).isEqualTo("민트별명");
+        assertThat(member.getJobTitle()).isEqualTo("개발자");
+        assertThat(member.isProfileCompleted()).isTrue();
     }
 
     @Test

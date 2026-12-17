@@ -10,6 +10,8 @@
 
 백엔드 프로젝트 경로: `minty/`
 
+STT 워커 경로: `stt-worker/` (Python 3.12, faster-whisper). Spring만 HTTP로 부르고, GPU PC 한 대에서 돌립니다. 설치·실행·원격 접속 방법은 [`stt-worker/README.md`](stt-worker/README.md)에 있습니다. 워커가 없어도 기본 설정(`STT_CLIENT=fake`)으로 개발할 수 있습니다.
+
 
 | 구분                  | 기술 / 의존성                                           | 버전                     |
 | ------------------- | -------------------------------------------------- | ---------------------- |
@@ -30,6 +32,16 @@
 ## 아키텍처
 
 공통 기능은 `common`에 두고, 각 도메인은 필요한 레이어를 패키지 안에 둡니다. 상세 구조 예시는 `meeting`의 하위 구조를 참고하시면 됩니다.(intergration 폴더는 선택적으로 추가하시면 됩니다.)
+
+저장소 루트에는 Spring 프로젝트 `minty/`와 같은 높이에 STT 워커 `stt-worker/`가 있습니다. `stt-worker/`는 STT 기능 이슈(`recording`)에서 고치고, 실행 스크립트·의존성 버전처럼 실행 환경을 바꾸는 일은 `[환경]` 이슈로 따로 등록합니다.
+
+```text
+stt-worker/          # Python STT 워커 (faster-whisper)
+├── app.py
+├── requirements.txt
+├── setup.ps1        # 설치: Python 3.12 확인 → .venv → 패키지 → GPU·DLL 확인 → 모델 받기 (Windows 전용)
+└── run.ps1          # 실행: 포트 확인 후 기본 127.0.0.1:9000, -Remote면 0.0.0.0 (Windows 전용)
+```
 
 ```text
 minty/
