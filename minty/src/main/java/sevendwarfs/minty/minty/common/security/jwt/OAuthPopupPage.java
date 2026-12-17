@@ -26,6 +26,11 @@ public class OAuthPopupPage {
         write(response, "{type:'MINTY_OAUTH_FAILURE'}", "로그인에 실패했습니다.");
     }
 
+    public void writeWithdrawal(HttpServletResponse response, String result) throws IOException {
+        write(response, "{type:'MINTY_WITHDRAWAL_" + result + "'}",
+            "SUCCESS".equals(result) ? "회원 탈퇴가 완료되었습니다." : "회원 탈퇴에 실패했습니다.");
+    }
+
     private void write(HttpServletResponse response, String message, String statusText) throws IOException {
         if (!isValidOrigin(frontendOrigin)) {
             response.sendError(HttpStatus.SERVICE_UNAVAILABLE.value());

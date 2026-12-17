@@ -14,13 +14,17 @@ import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+import org.springframework.security.oauth2.client.web.OAuth2LoginAuthenticationFilter;
 import sevendwarfs.minty.minty.auth.service.AuthService;
+import sevendwarfs.minty.minty.auth.service.GitHubWithdrawalCallbackFilter;
+import sevendwarfs.minty.minty.auth.service.GitHubWithdrawalService;
 import sevendwarfs.minty.minty.common.security.jwt.JwtAuthenticationFilter;
 import sevendwarfs.minty.minty.common.security.jwt.JwtOAuthFailureHandler;
 import sevendwarfs.minty.minty.common.security.jwt.JwtOAuthSuccessHandler;
 import sevendwarfs.minty.minty.common.security.jwt.JwtSecurityErrorResponse;
 import sevendwarfs.minty.minty.common.security.jwt.JwtTokenProvider;
 import sevendwarfs.minty.minty.common.security.jwt.OAuthPopupPage;
+import sevendwarfs.minty.minty.member.repository.MemberRepository;
 import java.util.List;
 
 @Configuration
@@ -29,6 +33,8 @@ public class SecurityConfig {
 
     private final AuthService authService;
     private final JwtTokenProvider jwtTokenProvider;
+    private final MemberRepository memberRepository;
+    private final GitHubWithdrawalService withdrawalService;
 
     @Value("${frontend.origin:}")
     private String frontendOrigin;
@@ -43,7 +49,9 @@ public class SecurityConfig {
             .oauth2Login(oauth -> oauth
                 .userInfoEndpoint(userInfo -> userInfo.userService(authService))
                 .successHandler(new JwtOAuthSuccessHandler(jwtTokenProvider, popupPage))
-                .failureHandler(new JwtOAuthFailureHandler(popupPage)));
+                .failureHandler(new JwtOAuthFailureHandler(popupPage)))
+            .addFilterBefore(new GitHubWithdrawalCallbackFilter(withdrawalService, popupPage),
+                OAuth2LoginAuthenticationFilter.class);
 
         return http.build();
     }
@@ -75,7 +83,8 @@ public class SecurityConfig {
                     JwtSecurityErrorResponse.write(response, HttpStatus.UNAUTHORIZED, "UNAUTHORIZED"))
                 .accessDeniedHandler((request, response, exception) ->
                     JwtSecurityErrorResponse.write(response, HttpStatus.FORBIDDEN, "ACCESS_DENIED")))
-            .addFilterBefore(new JwtAuthenticationFilter(jwtTokenProvider), UsernamePasswordAuthenticationFilter.class);
+            .addFilterBefore(new JwtAuthenticationFilter(jwtTokenProvider, memberRepository),
+                UsernamePasswordAuthenticationFilter.class);
 
         return http.build();
     }
