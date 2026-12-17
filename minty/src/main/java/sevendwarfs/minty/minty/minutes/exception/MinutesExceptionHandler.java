@@ -25,7 +25,7 @@ public class MinutesExceptionHandler {
     @ExceptionHandler(MinutesException.class)
     public ResponseEntity<ApiResponse<MinutesErrorResponseDTO>> handleMinutesException(
             MinutesException exception) {
-        return failure(exception.getErrorCode(), null);
+        return failure(exception.getErrorCode(), exception.getDetail());
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
