@@ -54,10 +54,8 @@ public class MemberService {
         member.withdraw(LocalDateTime.now());
     }
 
-    public List<InviteeResponse> findInvitees(Long memberId, String keyword) {
-        String normalizedKeyword = keyword == null ? "" : keyword.trim();
-
-        return memberRepository.findInvitees(memberId, MemberStatus.ACTIVE, normalizedKeyword).stream()
+    public List<InviteeResponse> findInvitees(Long memberId) {
+        return memberRepository.findInvitees(memberId, MemberStatus.ACTIVE).stream()
             .map(InviteeResponse::from)
             .toList();
     }

@@ -24,16 +24,13 @@ public interface MemberRepository extends JpaRepository<Member, Long> {
         select member
         from Member member
         left join fetch member.department
-        where member.status = :status
-          and member.withdrawnAt is null
+        where member.organization.id = (
+            select requester.organization.id from Member requester where requester.id = :memberId
+        )
           and member.id <> :memberId
-          and (
-              :keyword = ''
-              or lower(coalesce(member.name, '')) like lower(concat('%', :keyword, '%'))
-              or lower(coalesce(member.email, '')) like lower(concat('%', :keyword, '%'))
-          )
+          and member.status = :status
+          and member.withdrawnAt is null
         order by member.name asc, member.id asc
         """)
-    List<Member> findInvitees(@Param("memberId") Long memberId, @Param("status") MemberStatus status,
-                              @Param("keyword") String keyword);
+    List<Member> findInvitees(@Param("memberId") Long memberId, @Param("status") MemberStatus status);
 }
