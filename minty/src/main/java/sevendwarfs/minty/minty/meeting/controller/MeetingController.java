@@ -3,12 +3,14 @@ package sevendwarfs.minty.minty.meeting.controller;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -18,6 +20,8 @@ import org.springframework.web.bind.annotation.RestController;
 import sevendwarfs.minty.minty.common.dto.ApiResponse;
 import sevendwarfs.minty.minty.common.dto.ResponseMessage;
 import sevendwarfs.minty.minty.meeting.dto.InviteResponseRequestDTO;
+import sevendwarfs.minty.minty.meeting.dto.MeetingCalendarRequestDTO;
+import sevendwarfs.minty.minty.meeting.dto.MeetingCalendarResponseDTO;
 import sevendwarfs.minty.minty.meeting.dto.MeetingCreateRequestDTO;
 import sevendwarfs.minty.minty.meeting.dto.MeetingDetailResponseDTO;
 import sevendwarfs.minty.minty.meeting.dto.MeetingResponseDTO;
@@ -46,6 +50,15 @@ public class MeetingController {
         MeetingResponseDTO response = meetingService.createMeeting(request, hostId);
         return ResponseEntity.status(HttpStatus.CREATED)
             .body(ApiResponse.of(HttpStatus.CREATED, response, ResponseMessage.SUCCESS));
+    }
+
+    @Operation(summary = "캘린더 회의 조회", description = "기간(from~to)에 걸친 내 회의(주최·참석)를 조회합니다. 취소된 회의는 빠집니다.")
+    @GetMapping("/calendar")
+    public ResponseEntity<ApiResponse<List<MeetingCalendarResponseDTO>>> getCalendar(
+        @Valid @ModelAttribute MeetingCalendarRequestDTO request,
+        @AuthenticationPrincipal Long memberId) {
+        List<MeetingCalendarResponseDTO> response = meetingService.getCalendar(request, memberId);
+        return ResponseEntity.ok(ApiResponse.of(HttpStatus.OK, response, ResponseMessage.SUCCESS));
     }
 
     @Operation(summary = "회의 상세 조회", description = "주최자와 초대에 응답 대기·수락한 참여자가 회의 정보와 참여자 목록을 조회합니다.")

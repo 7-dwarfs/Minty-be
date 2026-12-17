@@ -13,6 +13,8 @@ import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
+import sevendwarfs.minty.minty.meeting.dto.MeetingCalendarRequestDTO;
+import sevendwarfs.minty.minty.meeting.dto.MeetingCalendarResponseDTO;
 import sevendwarfs.minty.minty.meeting.dto.MeetingCreateRequestDTO;
 import sevendwarfs.minty.minty.meeting.dto.MeetingDetailResponseDTO;
 import sevendwarfs.minty.minty.meeting.dto.MeetingResponseDTO;
@@ -205,6 +207,21 @@ public class MeetingService {
         checkChangeable(meeting);
 
         meeting.cancel();
+    }
+
+    // 캘린더에 보여 줄 내 회의(주최·참석)를 기간으로 찾는다.
+    // 취소된 회의와, 내가 초대를 거절했거나 초대가 취소된 회의는 뺀다 (응답 대기·수락만 보여 준다).
+    public List<MeetingCalendarResponseDTO> getCalendar(MeetingCalendarRequestDTO request, Long memberId) {
+        // to 날짜의 회의까지 포함하도록 끝은 다음 날 0시로 잡는다
+        LocalDateTime start = request.getFrom().atStartOfDay();
+        LocalDateTime end = request.getTo().plusDays(1).atStartOfDay();
+
+        return meetingParticipantRepository
+            .findCalendar(memberId, List.of(InviteStatus.PENDING, InviteStatus.ACCEPTED),
+                MeetingStatus.CANCELED, start, end)
+            .stream()
+            .map(MeetingCalendarResponseDTO::from)
+            .toList();
     }
 
     // 회의 상세를 조회한다. 주최자와 초대에 응답 대기·수락한 참여자만 볼 수 있다.
