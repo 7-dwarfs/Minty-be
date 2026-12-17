@@ -4,6 +4,7 @@ import java.time.LocalDateTime;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
 import sevendwarfs.minty.minty.meeting.entity.EventColor;
+import sevendwarfs.minty.minty.meeting.entity.InviteStatus;
 import sevendwarfs.minty.minty.meeting.entity.Meeting;
 import sevendwarfs.minty.minty.meeting.entity.MeetingParticipant;
 import sevendwarfs.minty.minty.meeting.entity.MeetingRoom;
@@ -23,6 +24,7 @@ public class MeetingCalendarResponseDTO {
     private LocalDateTime endAt;
     private EventColor eventColor;  // 일정 칩의 색
     private ParticipantRole role;   // HOST(주최) 또는 ATTENDEE(참석)
+    private InviteStatus inviteStatus; // 로그인한 사용자의 초대 응답 상태
     private MeetingStatus status;   // 예정, 진행 중, 끝남 (취소된 회의는 조회에서 뺀다)
 
     // 일정을 클릭했을 때 팝오버에 보여 줄 값
@@ -48,6 +50,7 @@ public class MeetingCalendarResponseDTO {
             meeting.getEndAt(),
             meeting.getEventColor(),
             participant.getRole(),
+            participant.getInviteStatus(),
             meeting.getStatus(),
             meetingRoomName,
             meeting.getLocation(),
