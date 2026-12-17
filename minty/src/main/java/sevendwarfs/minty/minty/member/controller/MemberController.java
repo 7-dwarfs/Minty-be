@@ -76,7 +76,7 @@ public class MemberController {
         return ResponseEntity.ok(ApiResponse.of(HttpStatus.OK, response, ResponseMessage.SUCCESS));
     }
 
-    @Operation(summary = "프로필 생성")
+    @Operation(summary = "프로필 생성", description = "이름은 필수이며 최대 50자입니다. 제출한 이름으로 저장합니다.")
     @PostMapping("/me/profile")
     public ResponseEntity<ApiResponse<ProfileCreateResponse>> createProfile(
             @Parameter(hidden = true) @AuthenticationPrincipal Long memberId,
