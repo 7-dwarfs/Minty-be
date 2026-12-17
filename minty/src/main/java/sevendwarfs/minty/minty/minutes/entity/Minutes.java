@@ -28,7 +28,7 @@ import sevendwarfs.minty.minty.meeting.entity.MeetingParticipant;
  * - content는 문서 전체(TipTap JSON)입니다. 요약이 끝나기 전에는 비어 있고, COMPLETED이면 반드시 있습니다.
  * - failedAt은 현재 요약 시도가 실패한 시각이며 FAILED일 때만 있습니다.
  * - version은 동시 수정 확인용 번호로 0부터 시작합니다.
- * - lastEditor는 마지막으로 저장한 참여자, unrecordedSince는 아직 수정 기록으로 남기지 않은 수정의 첫 저장 시각입니다.
+ * - lastEditor는 마지막으로 저장한 참여자, pendingHistorySince는 아직 수정 기록으로 남기지 않은 수정의 첫 저장 시각입니다.
  * - publishedAt·publishedBy는 배포 정보입니다(호스트만, 되돌릴 수 없음).
  * 상태 사이의 규칙은 DB CHECK 제약에 있습니다.
  */
@@ -69,7 +69,8 @@ public class Minutes {
     @JoinColumn(name = "last_editor_id")
     private MeetingParticipant lastEditor;
 
-    private LocalDateTime unrecordedSince;
+    @Column(name = "unrecorded_since")
+    private LocalDateTime pendingHistorySince;
 
     private LocalDateTime publishedAt;
 
@@ -112,6 +113,10 @@ public class Minutes {
         this.status = MinutesStatus.COMPLETED;
     }
 
+    public void completeGeneration(String content) {
+        completeGeneration(content, null);
+    }
+
     public void failGeneration(LocalDateTime failedAt) {
         validateStatus(MinutesStatus.PROCESSING);
         if (failedAt == null) {
@@ -128,6 +133,45 @@ public class Minutes {
         validateStatus(MinutesStatus.FAILED);
         this.failedAt = null;
         this.status = MinutesStatus.PENDING;
+    }
+
+    // 문서를 저장하고 버전을 올린다. 기록으로 남기지 않은 수정의 첫 시각은 유지한다.
+    public void revise(String content, MeetingParticipant editor, LocalDateTime savedAt) {
+        if (status != MinutesStatus.COMPLETED || content == null || content.isBlank() || editor == null
+                || savedAt == null) {
+            throw new IllegalArgumentException("완료된 문서와 수정자가 필요합니다.");
+        }
+        requireNotPublished();
+        this.content = content;
+        this.lastEditor = editor;
+        if (pendingHistorySince == null) {
+            this.pendingHistorySince = savedAt;
+        }
+        this.version++;
+    }
+
+    public void markHistorySaved() {
+        this.pendingHistorySince = null;
+    }
+
+    public void publish(MeetingParticipant publisher, LocalDateTime at) {
+        if (status != MinutesStatus.COMPLETED || publisher == null || at == null || pendingHistorySince != null) {
+            throw new IllegalArgumentException("기록을 마친 완료 문서와 배포자가 필요합니다.");
+        }
+        requireNotPublished();
+        this.publishedAt = at;
+        this.publishedBy = publisher;
+        this.version++;
+    }
+
+    public boolean isPublished() {
+        return publishedAt != null;
+    }
+
+    private void requireNotPublished() {
+        if (publishedAt != null) {
+            throw new IllegalStateException("배포된 회의록은 바꿀 수 없습니다.");
+        }
     }
 
     private void validateStatus(MinutesStatus expectedStatus) {
