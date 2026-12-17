@@ -58,7 +58,6 @@ if ($Remote) {
         Select-Object -ExpandProperty IPAddress
     Write-Host ""
     Write-Host "같은 네트워크의 팀원은 Spring 설정을 이렇게 바꿉니다:" -ForegroundColor Cyan
-    Write-Host "    STT_CLIENT=whisper"
     foreach ($ip in $ips) {
         Write-Host "    STT_WORKER_URL=http://${ip}:$Port"
     }

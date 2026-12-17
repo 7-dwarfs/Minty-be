@@ -122,7 +122,7 @@ if ($Cpu) {
     if (-not (Get-Command nvidia-smi -ErrorAction SilentlyContinue)) {
         Exit-WithHelp -Cause "nvidia-smi를 찾을 수 없습니다 (NVIDIA 드라이버가 없거나 NVIDIA GPU가 아님)" -Fix @(
             "NVIDIA 드라이버를 설치합니다",
-            "GPU가 없는 PC라면 -Cpu 옵션으로 다시 실행합니다. 팀원 PC는 워커 없이 STT_CLIENT=fake 로 개발할 수 있습니다"
+            "GPU가 없는 PC라면 -Cpu 옵션으로 다시 실행합니다. 팀원 PC는 GPU PC의 워커를 부릅니다"
         )
     }
     $gpu = & nvidia-smi --query-gpu=name,driver_version --format=csv,noheader 2>$null
