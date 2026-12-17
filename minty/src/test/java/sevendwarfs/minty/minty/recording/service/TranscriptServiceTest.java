@@ -20,6 +20,11 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.http.HttpStatus;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
+import org.slf4j.LoggerFactory;
 import org.springframework.web.server.ResponseStatusException;
 import sevendwarfs.minty.minty.meeting.entity.Meeting;
 import sevendwarfs.minty.minty.member.entity.Member;
@@ -27,7 +32,6 @@ import sevendwarfs.minty.minty.recording.entity.Recording;
 import sevendwarfs.minty.minty.recording.entity.Transcript;
 import sevendwarfs.minty.minty.recording.entity.TranscriptStatus;
 import sevendwarfs.minty.minty.recording.integration.SttJobResult;
-import sevendwarfs.minty.minty.recording.integration.SttJobStatus;
 import sevendwarfs.minty.minty.recording.integration.SttSegment;
 import sevendwarfs.minty.minty.recording.repository.RecordingMeetingAccessRepository;
 import sevendwarfs.minty.minty.recording.repository.RecordingRepository;
@@ -54,7 +58,7 @@ class TranscriptServiceTest {
     }
 
     @Test
-    @DisplayName("끝난 녹음마다 전사를 만든다: 내용이 있으면 PENDING, 0바이트면 DONE([]), 파일이 없으면 FAILED")
+    @DisplayName("끝난 녹음마다 전사를 만든다. 내용이 없으면 PENDING, 0바이트면 DONE([]), 파일이 없으면 FAILED")
     void createPendingTranscripts_byFileState() throws IOException {
         // given
         Recording normal = recording(1L, "meeting-12/normal.webm", new byte[] {1, 2, 3});
@@ -75,33 +79,22 @@ class TranscriptServiceTest {
     }
 
     @Test
-    @DisplayName("워커에 맡긴 작업이 있으면 다음 PENDING을 보내지 않는다(한 번에 하나)")
-    void prepareNextSubmit_waitsWhileProcessing() {
+    @DisplayName("지정한 녹음의 전사를 만들거나 재사용해 즉시 제출 대상으로 준비한다")
+    void prepareRecordingSubmit_createsTranscript() throws IOException {
         // given
-        when(transcriptRepository.existsByStatus(TranscriptStatus.PROCESSING)).thenReturn(true);
+        Recording recording = recording(1L, "meeting-12/a.webm", new byte[] {1});
+        when(transcriptRepository.findByRecordingId(1L)).thenReturn(Optional.empty());
+        when(recordingRepository.findById(1L)).thenReturn(Optional.of(recording));
+        List<Transcript> saved = captureSaved();
 
         // when
-        Optional<TranscriptSubmitTarget> target = transcriptService().prepareNextSubmit();
+        Optional<TranscriptSubmitTarget> target = transcriptService().prepareRecordingSubmit(1L);
 
         // then
-        assertThat(target).isEmpty();
-        verify(transcriptRepository, never()).findFirstByStatusOrderByIdAsc(any());
-    }
-
-    @Test
-    @DisplayName("보낼 PENDING의 녹음 파일이 사라졌으면 FAILED로 끝내고 보내지 않는다")
-    void prepareNextSubmit_missingFile() throws IOException {
-        // given
-        Transcript transcript = transcript(recording(1L, "meeting-12/gone.webm", null));
-        when(transcriptRepository.findFirstByStatusOrderByIdAsc(TranscriptStatus.PENDING))
-            .thenReturn(Optional.of(transcript));
-
-        // when
-        Optional<TranscriptSubmitTarget> target = transcriptService().prepareNextSubmit();
-
-        // then
-        assertThat(target).isEmpty();
-        assertThat(transcript.getStatus()).isEqualTo(TranscriptStatus.FAILED);
+        assertThat(target).isPresent();
+        assertThat(target.get().recordingId()).isEqualTo(1L);
+        assertThat(saved).hasSize(1);
+        assertThat(saved.get(0).getStatus()).isEqualTo(TranscriptStatus.PENDING);
     }
 
     @Test
@@ -110,45 +103,28 @@ class TranscriptServiceTest {
         // given
         Transcript transcript = processingTranscript();
         SttJobResult result = SttJobResult.done(List.of(new SttSegment(0.0, 3.52, "오늘 회의를 시작하겠습니다.")));
+        Logger logger = (Logger) LoggerFactory.getLogger(TranscriptService.class);
+        ListAppender<ILoggingEvent> appender = new ListAppender<>();
+        appender.start();
+        logger.addAppender(appender);
 
         // when
-        transcriptService().applyResult(TRANSCRIPT_ID, result);
+        TransactionSynchronizationManager.initSynchronization();
+        try {
+            transcriptService().applyResult(TRANSCRIPT_ID, result);
+            assertThat(appender.list).noneMatch(event -> event.getFormattedMessage().contains("summary integration pending"));
+            TransactionSynchronizationManager.getSynchronizations().forEach(sync -> sync.afterCommit());
+            assertThat(appender.list).anyMatch(event -> event.getFormattedMessage()
+                .contains("summary integration pending. meetingId=12, transcriptId=300"));
+        } finally {
+            TransactionSynchronizationManager.clearSynchronization();
+            logger.detachAppender(appender);
+        }
 
         // then
         assertThat(transcript.getStatus()).isEqualTo(TranscriptStatus.DONE);
         assertThat(transcript.getContent())
             .isEqualTo("[{\"start\":0.0,\"end\":3.52,\"text\":\"오늘 회의를 시작하겠습니다.\"}]");
-    }
-
-    @Test
-    @DisplayName("워커가 failed이거나 작업을 모르면(404) 다시 시도 횟수를 세고 PENDING으로 되돌린다")
-    void applyResult_failedAndNotFound() throws IOException {
-        // given
-        Transcript failed = processingTranscript();
-
-        // when
-        transcriptService().applyResult(TRANSCRIPT_ID, SttJobResult.of(SttJobStatus.FAILED));
-        failed.startProcessing("job-2");
-        transcriptService().applyResult(TRANSCRIPT_ID, SttJobResult.of(SttJobStatus.NOT_FOUND));
-
-        // then
-        assertThat(failed.getStatus()).isEqualTo(TranscriptStatus.PENDING);
-        assertThat(failed.getRetryCount()).isEqualTo(2);
-    }
-
-    @Test
-    @DisplayName("워커가 아직 변환 중이면(queued, processing) 상태를 바꾸지 않는다")
-    void applyResult_stillRunning() throws IOException {
-        // given
-        Transcript transcript = processingTranscript();
-
-        // when
-        transcriptService().applyResult(TRANSCRIPT_ID, SttJobResult.of(SttJobStatus.QUEUED));
-        transcriptService().applyResult(TRANSCRIPT_ID, SttJobResult.of(SttJobStatus.PROCESSING));
-
-        // then
-        assertThat(transcript.getStatus()).isEqualTo(TranscriptStatus.PROCESSING);
-        assertThat(transcript.getRetryCount()).isZero();
     }
 
     @Test
@@ -171,7 +147,7 @@ class TranscriptServiceTest {
     }
 
     @Test
-    @DisplayName("다시 변환: 없는 회의 404, 주최자가 아니면 403, FAILED 전사가 없으면 409")
+    @DisplayName("다시 변환은 없는 회의 404, 주최자가 아니면 403, FAILED 전사가 없으면 409")
     void retryFailedTranscripts_rejected() {
         // given
         Meeting meeting = meeting();
@@ -225,6 +201,9 @@ class TranscriptServiceTest {
         Recording recording = mock(Recording.class);
         when(recording.getId()).thenReturn(id);
         when(recording.getFilePath()).thenReturn(filePath);
+        Meeting meeting = mock(Meeting.class);
+        when(meeting.getId()).thenReturn(MEETING_ID);
+        when(recording.getMeeting()).thenReturn(meeting);
         return recording;
     }
 

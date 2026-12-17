@@ -36,6 +36,7 @@ public class RecordingStreamService {
     private final RecordingTicketStore ticketStore;
     private final RecordingFileStorage fileStorage;
     private final RecordingService recordingService;
+    private final TranscriptSubmissionService transcriptSubmissionService;
     private final WebSocketMessageSender messageSender;
     private final WebSocketMessageCodec codec;
 
@@ -124,6 +125,7 @@ public class RecordingStreamService {
             log.warn("Failed to close recording file. recordingId={}", recording.recordingId(), exception);
         }
         recordingService.markEnded(recording.recordingId());
+        transcriptSubmissionService.submitRecording(recording.recordingId());
         log.info("Recording stream ended. meetingId={}, recordingId={}, chunks={}, bytes={}",
             recording.meetingId(), recording.recordingId(),
             recording.writer().getChunkCount(), recording.writer().getBytesWritten());
