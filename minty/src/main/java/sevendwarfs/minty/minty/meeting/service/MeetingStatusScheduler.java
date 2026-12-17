@@ -18,7 +18,7 @@ import sevendwarfs.minty.minty.meeting.repository.MeetingRepository;
 public class MeetingStatusScheduler {
 
     private static final long INITIAL_DELAY_MILLIS = 10_000;
-    private static final long RUN_INTERVAL_MILLIS = 30_000;
+    private static final long RUN_INTERVAL_MILLIS = 60_000;
 
     private final MeetingRepository meetingRepository;
 
