@@ -50,12 +50,14 @@ class MeetingServiceTest {
 
     private static final Long HOST_ID = 1L;
     private static final Long ROOM_ID = 10L;
+    private static final Long OTHER_ROOM_ID = 11L;
     private static final Long MEETING_ID = 100L;
     private static final Long INVITEE_ID = 2L;
     private static final LocalDateTime START_AT = LocalDateTime.of(2026, 12, 20, 14, 0);
     private static final LocalDateTime END_AT = LocalDateTime.of(2026, 12, 20, 15, 0);
     private static final LocalDateTime CREATED_AT = LocalDateTime.of(2026, 12, 16, 9, 30);
     private static final String PAST_START_REASON = "회의 시작 시각은 현재 시각보다 빠를 수 없습니다.";
+    private static final String ROOM_ORGANIZATION_REASON = "호스트의 소속과 회의실의 소속이 다릅니다.";
 
     @Mock
     private MeetingRepository meetingRepository;
@@ -359,6 +361,61 @@ class MeetingServiceTest {
         assertThatThrownBy(() -> meetingService.updateMeeting(MEETING_ID, request, INVITEE_ID))
             .isInstanceOfSatisfying(ResponseStatusException.class, exception ->
                 assertThat(exception.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN));
+    }
+
+    @Test
+    @DisplayName("다른 소속의 회의실로 바꾸면 400을 반환하고 회의를 바꾸지 않는다")
+    void rejectsUpdateToOtherOrganizationRoom() {
+        Meeting meeting = savedRoomMeeting();
+        MeetingRoom otherRoom = otherRoom();
+        MeetingUpdateRequestDTO request = new MeetingUpdateRequestDTO();
+        request.setMeetingRoomId(OTHER_ROOM_ID);
+        given(meetingRepository.findById(MEETING_ID)).willReturn(Optional.of(meeting));
+        given(meetingRoomRepository.findById(OTHER_ROOM_ID)).willReturn(Optional.of(otherRoom));
+        willThrow(new ResponseStatusException(HttpStatus.BAD_REQUEST, ROOM_ORGANIZATION_REASON))
+            .given(meetingCreateValidator).validateMeetingRoomOrganization(host, otherRoom);
+
+        assertThatThrownBy(() -> meetingService.updateMeeting(MEETING_ID, request, HOST_ID))
+            .isInstanceOfSatisfying(ResponseStatusException.class, exception -> {
+                assertThat(exception.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+                assertThat(exception.getReason()).isEqualTo(ROOM_ORGANIZATION_REASON);
+            });
+        assertThat(meeting.getMeetingRoom()).isEqualTo(meetingRoom);
+    }
+
+    @Test
+    @DisplayName("회의실을 바꾸면 소속을 검사한 뒤 수정한다")
+    void checksRoomOrganizationWhenUpdatingRoom() {
+        Meeting meeting = savedRoomMeeting();
+        MeetingRoom otherRoom = otherRoom();
+        MeetingUpdateRequestDTO request = new MeetingUpdateRequestDTO();
+        request.setMeetingRoomId(OTHER_ROOM_ID);
+        given(meetingRepository.findById(MEETING_ID)).willReturn(Optional.of(meeting));
+        given(meetingRoomRepository.findById(OTHER_ROOM_ID)).willReturn(Optional.of(otherRoom));
+
+        MeetingResponseDTO response = meetingService.updateMeeting(MEETING_ID, request, HOST_ID);
+
+        verify(meetingCreateValidator).validateMeetingRoomOrganization(host, otherRoom);
+        assertThat(response.getMeetingRoomId()).isEqualTo(OTHER_ROOM_ID);
+    }
+
+    @Test
+    @DisplayName("회의실을 보내지 않은 수정은 소속 검사를 하지 않는다")
+    void skipsRoomOrganizationCheckWithoutRoom() {
+        Meeting meeting = savedRoomMeeting();
+        MeetingUpdateRequestDTO request = new MeetingUpdateRequestDTO();
+        request.setTitle("바뀐 회의");
+        given(meetingRepository.findById(MEETING_ID)).willReturn(Optional.of(meeting));
+
+        meetingService.updateMeeting(MEETING_ID, request, HOST_ID);
+
+        verify(meetingCreateValidator, never()).validateMeetingRoomOrganization(any(), any());
+    }
+
+    private MeetingRoom otherRoom() {
+        MeetingRoom room = MeetingRoom.builder().name("회의실 B").capacity(6).build();
+        ReflectionTestUtils.setField(room, "id", OTHER_ROOM_ID);
+        return room;
     }
 
     private Meeting savedRoomMeeting() {
