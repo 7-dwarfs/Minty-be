@@ -36,7 +36,8 @@ public class OverviewMeetingQueryRepositoryImpl implements OverviewMeetingQueryR
 
     private static final String MY_PARTICIPANT_JOIN =
             " left join MeetingParticipant mp on mp.meeting = m and mp.member.id = :memberId";
-    private static final String SELECT_ROWS = "select m, m.host.id, mp.inviteStatus, mi.status from Meeting m"
+    private static final String SELECT_ROWS = "select m, m.host.id, mp.inviteStatus, mi.status,"
+            + " case when mi.publishedAt is not null then true else false end from Meeting m"
             + " left join fetch m.meetingRoom r" + MY_PARTICIPANT_JOIN + " left join Minutes mi on mi.meeting = m";
     private static final String SELECT_COUNT = "select count(m) from Meeting m" + MY_PARTICIPANT_JOIN;
 
@@ -172,7 +173,7 @@ public class OverviewMeetingQueryRepositoryImpl implements OverviewMeetingQueryR
 
     private static OverviewMeetingRow toRow(Object[] row) {
         return new OverviewMeetingRow((Meeting) row[0], (Long) row[1], (InviteStatus) row[2],
-                (MinutesStatus) row[3]);
+                (MinutesStatus) row[3], (Boolean) row[4]);
     }
 
     // JPQL은 enum 값을 패키지까지 쓴 이름으로 비교한다. enum에서 이름을 만들어 오타를 막는다.
