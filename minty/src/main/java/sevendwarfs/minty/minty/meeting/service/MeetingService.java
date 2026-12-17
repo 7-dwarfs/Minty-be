@@ -155,6 +155,8 @@ public class MeetingService {
         MeetingRoom meetingRoom = meeting.getMeetingRoom();
         if (changeToRoom) {
             meetingRoom = getMeetingRoom(request.getMeetingRoomId());
+            // 회의실을 바꿀 때는 예약할 때처럼 호스트와 같은 소속의 회의실인지 확인한다
+            meetingCreateValidator.validateMeetingRoomOrganization(meeting.getHost(), meetingRoom);
         } else if (changeToLocation) {
             meetingRoom = null;
         }
