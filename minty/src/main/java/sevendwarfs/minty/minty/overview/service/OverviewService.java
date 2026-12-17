@@ -96,7 +96,8 @@ private final Long TEMP_MEMBER_ID= 1L;
     private PageResponse<MeetingOverviewResponse> toPageResponse(Long memberId, Page<OverviewMeetingRow> rows) {
         return PageResponse.from(rows.map(row ->
                 MeetingOverviewResponse.from(row.meeting(), row.minuteStatus(), row.minutesPublished(),
-                        resolveMyRole(memberId, row))));
+                        resolveMyRole(memberId, row), row.inMyDepartment(), row.hostName(),
+                        row.attendeeNames())));
     }
 
     // 목록 쿼리의 내 역할 정렬·미참석 필터 식과 같은 규칙이다.

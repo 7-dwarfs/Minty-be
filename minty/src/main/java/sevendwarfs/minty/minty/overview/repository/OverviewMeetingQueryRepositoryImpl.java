@@ -2,7 +2,11 @@ package sevendwarfs.minty.minty.overview.repository;
 
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.TypedQuery;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
@@ -23,6 +27,11 @@ import sevendwarfs.minty.minty.overview.dto.OverviewSortDirection;
  *   회의실은 fetch join이라 페이지의 회의마다 추가 조회(N+1)를 하지 않습니다.
  * - 정렬과 미참석 필터의 내 역할 식은 서비스의 내 역할 규칙(개설한 호스트 → 수락한 참여자 → 없음)과 같습니다.
  * - 검색어는 탭 범위와 함께 거는 조건이라 다른 회사 회의는 나오지 않고, 참여자는 exists로 찾아 회의가 겹치지 않습니다.
+ * - 부서 회의 여부, 주최자 이름, 수락한 참여자 이름도 같은 목록 쿼리 한 번에 읽습니다(SQL 수가 늘지 않음).
+ *   필터·정렬·페이지는 안쪽 파생 테이블이 정렬한 회의 ID에 limit/offset을 적용해 끝내고,
+ *   바깥에서 수락한 참여자를 left join한 뒤 Java에서 회의별로 묶으므로 참여자 수가 페이지 크기를 바꾸지 않습니다.
+ *   이름은 검색어 조건과 같은 대상(로그인 회원과 같은 회사 회원)만 담아 다른 회사 회원의 이름은 나가지 않고,
+ *   문자열로 합치지 않아 이름이 잘리지 않습니다.
  */
 @RequiredArgsConstructor
 public class OverviewMeetingQueryRepositoryImpl implements OverviewMeetingQueryRepository {
@@ -36,9 +45,11 @@ public class OverviewMeetingQueryRepositoryImpl implements OverviewMeetingQueryR
 
     private static final String MY_PARTICIPANT_JOIN =
             " left join MeetingParticipant mp on mp.meeting = m and mp.member.id = :memberId";
-    private static final String SELECT_ROWS = "select m, m.host.id, mp.inviteStatus, mi.status,"
-            + " case when mi.publishedAt is not null then true else false end from Meeting m"
-            + " left join fetch m.meetingRoom r" + MY_PARTICIPANT_JOIN + " left join Minutes mi on mi.meeting = m";
+    // 안쪽: 필터·정렬을 마친 회의 ID에 limit/offset을 적용한다. pos는 같은 정렬의 순번이라 바깥에서 순서를 되살린다.
+    private static final String PAGE_IDS_HEAD = "select m.id as id, row_number() over (order by %s) as pos"
+            + " from Meeting m left join m.meetingRoom r" + MY_PARTICIPANT_JOIN
+            + " left join Minutes mi on mi.meeting = m";
+    private static final String PAGE_IDS_TAIL = " limit :pageSize offset :pageOffset";
     private static final String SELECT_COUNT = "select count(m) from Meeting m" + MY_PARTICIPANT_JOIN;
 
     // 기본 순서: 내 진행 중 → 내 예약 → 다른 사람의 진행 중 → 다른 사람의 예약 → 종료(역할 무관) → 회의 ID 오름차순.
@@ -90,6 +101,22 @@ public class OverviewMeetingQueryRepositoryImpl implements OverviewMeetingQueryR
             + " and kp.member.organization.id = " + MY_ORGANIZATION
             + " and lower(kp.member.name)" + CONTAINS_KEYWORD + "))";
 
+    // 로그인 회원의 부서. 부서가 없으면 null이라 어떤 부서 비교도 참이 되지 않는다.
+    private static final String MY_DEPARTMENT = "(select v.department.id from Member v where v.id = :memberId)";
+    // 바깥: 페이지의 회의 행에 부서 여부와 같은 회사 주최자 이름을 채우고, 수락한 같은 회사 참여자를 left join한다.
+    // 참여자 이름은 초대한 순서(참여자 ID)로 읽고, 다른 회사·이름 없는 참여자는 이름이 null이라 Java에서 뺀다.
+    private static final String SELECT_ROWS = "select m, m.host.id, mp.inviteStatus, mi.status,"
+            + " case when mi.publishedAt is not null then true else false end,"
+            + " case when exists (select p.id from MeetingParticipant p where p.meeting = m"
+            + " and p.member.department.id = " + MY_DEPARTMENT + ") then true else false end,"
+            + " case when h.organization.id = " + MY_ORGANIZATION + " then h.name end, am.name"
+            + " from Meeting m join (%s) pg on pg.id = m.id join m.host h left join fetch m.meetingRoom r"
+            + MY_PARTICIPANT_JOIN + " left join Minutes mi on mi.meeting = m"
+            + " left join MeetingParticipant kp on kp.meeting = m and kp.inviteStatus = "
+            + literal(InviteStatus.ACCEPTED)
+            + " left join Member am on am.id = kp.member.id and am.organization.id = " + MY_ORGANIZATION
+            + " order by pg.pos, kp.id";
+
     private final EntityManager entityManager;
 
     @Override
@@ -100,13 +127,7 @@ public class OverviewMeetingQueryRepositoryImpl implements OverviewMeetingQueryR
         if (pageable.getOffset() > Integer.MAX_VALUE) {
             return new PageImpl<>(List.of(), pageable, countQuery.getSingleResult());
         }
-        List<OverviewMeetingRow> rows = bind(entityManager.createQuery(
-                SELECT_ROWS + where + orderBy(condition.sort()), Object[].class), condition)
-                .setFirstResult((int) pageable.getOffset())
-                .setMaxResults(pageable.getPageSize())
-                .getResultList().stream()
-                .map(OverviewMeetingQueryRepositoryImpl::toRow)
-                .toList();
+        List<OverviewMeetingRow> rows = findPageRows(condition, pageable, where);
         return PageableExecutionUtils.getPage(rows, pageable, () -> countQuery.getSingleResult());
     }
 
@@ -171,9 +192,31 @@ public class OverviewMeetingQueryRepositoryImpl implements OverviewMeetingQueryR
         return keyword.replace(escape, escape + escape).replace("%", escape + "%").replace("_", escape + "_");
     }
 
-    private static OverviewMeetingRow toRow(Object[] row) {
-        return new OverviewMeetingRow((Meeting) row[0], (Long) row[1], (InviteStatus) row[2],
-                (MinutesStatus) row[3], (Boolean) row[4]);
+    // 한 번의 쿼리로 읽은 행을 순서를 지키며 회의별로 묶는다. 한 회의의 행은 수락한 참여자 수만큼 늘어난다.
+    private List<OverviewMeetingRow> findPageRows(OverviewMeetingCondition condition, Pageable pageable,
+            String where) {
+        String orderBy = orderBy(condition.sort());
+        String pageIds = PAGE_IDS_HEAD.formatted(orderBy.substring(" order by ".length())) + where + orderBy
+                + PAGE_IDS_TAIL;
+        List<Object[]> results = bind(entityManager.createQuery(SELECT_ROWS.formatted(pageIds), Object[].class),
+                condition)
+                .setParameter("pageSize", pageable.getPageSize())
+                .setParameter("pageOffset", (int) pageable.getOffset())
+                .getResultList();
+        Map<Long, OverviewMeetingRow> rows = new LinkedHashMap<>();
+        Map<Long, List<String>> attendeeNames = new HashMap<>();
+        for (Object[] result : results) {
+            Meeting meeting = (Meeting) result[0];
+            rows.computeIfAbsent(meeting.getId(), id -> new OverviewMeetingRow(meeting, (Long) result[1],
+                    (InviteStatus) result[2], (MinutesStatus) result[3], (Boolean) result[4], (Boolean) result[5],
+                    (String) result[6], List.of()));
+            if (result[7] != null) {
+                attendeeNames.computeIfAbsent(meeting.getId(), id -> new ArrayList<>()).add((String) result[7]);
+            }
+        }
+        return rows.values().stream().map(row -> new OverviewMeetingRow(row.meeting(), row.hostId(),
+                row.myInviteStatus(), row.minuteStatus(), row.minutesPublished(), row.inMyDepartment(),
+                row.hostName(), attendeeNames.getOrDefault(row.meeting().getId(), List.of()))).toList();
     }
 
     // JPQL은 enum 값을 패키지까지 쓴 이름으로 비교한다. enum에서 이름을 만들어 오타를 막는다.
