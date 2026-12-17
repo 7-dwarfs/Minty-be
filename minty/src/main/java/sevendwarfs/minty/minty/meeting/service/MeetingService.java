@@ -110,14 +110,8 @@ public class MeetingService {
         }
 
         if (!invitees.isEmpty()) {
-            List<MeetingParticipant> createdInvitees = List.copyOf(invitees);
             String message = createMeetingInvitationMessage(host, meeting);
-            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-                @Override
-                public void afterCommit() {
-                    sendMeetingNotifications(createdInvitees, meeting, host, NotificationType.MEETING_INVITED, message);
-                }
-            });
+            sendMeetingNotificationsAfterCommit(invitees, meeting, host, NotificationType.MEETING_INVITED, message);
         }
 
         return MeetingResponseDTO.from(meeting);
@@ -196,6 +190,10 @@ public class MeetingService {
             request.getEventColor()
         );
 
+        // 수정이 저장된 뒤 참여자에게 수정 알림을 보낸다
+        sendMeetingNotificationsAfterCommit(findNotificationReceivers(meeting.getId()), meeting, meeting.getHost(),
+            NotificationType.MEETING_UPDATED, "'" + meeting.getTitle() + "' 회의가 수정되었습니다.");
+
         return MeetingResponseDTO.from(meeting);
     }
 
@@ -207,6 +205,10 @@ public class MeetingService {
         checkChangeable(meeting);
 
         meeting.cancel();
+
+        // 취소가 저장된 뒤 참여자에게 취소 알림을 보낸다
+        sendMeetingNotificationsAfterCommit(findNotificationReceivers(meeting.getId()), meeting, meeting.getHost(),
+            NotificationType.MEETING_CANCELED, "'" + meeting.getTitle() + "' 회의가 취소되었습니다.");
     }
 
     // 캘린더에 보여 줄 내 회의(주최·참석)를 기간으로 찾는다.
@@ -317,6 +319,29 @@ public class MeetingService {
             hostName = "주최자";
         }
         return hostName + "님이 " + meeting.getTitle() + " 회의에 초대했습니다.";
+    }
+
+    // 회의 변경 알림을 받을 참여자를 찾는다. 초대 응답 대기·수락한 참여자만 받는다 (주최자는 보낼 때 뺀다).
+    private List<MeetingParticipant> findNotificationReceivers(Long meetingId) {
+        return meetingParticipantRepository.findAllWithMemberByMeetingId(meetingId).stream()
+            .filter(participant -> participant.getInviteStatus() == InviteStatus.PENDING
+                || participant.getInviteStatus() == InviteStatus.ACCEPTED)
+            .toList();
+    }
+
+    // 트랜잭션이 커밋된 뒤에 알림을 보낸다. 저장이 실패하면 알림을 보내지 않는다.
+    private void sendMeetingNotificationsAfterCommit(List<MeetingParticipant> participants, Meeting meeting,
+            Member actor, NotificationType type, String message) {
+        if (participants.isEmpty()) {
+            return;
+        }
+        List<MeetingParticipant> receivers = List.copyOf(participants);
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                sendMeetingNotifications(receivers, meeting, actor, type, message);
+            }
+        });
     }
 
     /// 알림 보내는 메서드 (자기 자신==회의 생성자는 제외)

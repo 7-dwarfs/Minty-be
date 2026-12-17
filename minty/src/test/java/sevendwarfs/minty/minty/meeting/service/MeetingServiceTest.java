@@ -15,6 +15,8 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpStatus;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.server.ResponseStatusException;
 import sevendwarfs.minty.minty.meeting.dto.MeetingCreateRequestDTO;
 import sevendwarfs.minty.minty.meeting.dto.MeetingDetailResponseDTO;
@@ -34,16 +36,19 @@ import sevendwarfs.minty.minty.meeting.repository.MeetingRoomRepository;
 import sevendwarfs.minty.minty.member.entity.AuthProvider;
 import sevendwarfs.minty.minty.member.entity.Member;
 import sevendwarfs.minty.minty.member.repository.MemberRepository;
+import sevendwarfs.minty.minty.notification.entity.NotificationType;
 import sevendwarfs.minty.minty.notification.service.NotificationService;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.groups.Tuple.tuple;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.willThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 
 @ExtendWith(MockitoExtension.class)
 class MeetingServiceTest {
@@ -350,6 +355,69 @@ class MeetingServiceTest {
     }
 
     @Test
+    @DisplayName("회의를 수정하면 커밋 후 응답 대기·수락한 참여자에게만 수정 알림을 보낸다")
+    void sendsUpdateNotificationAfterCommit() {
+        Meeting meeting = savedRoomMeeting();
+        Receivers receivers = givenParticipants(meeting);
+        MeetingUpdateRequestDTO request = new MeetingUpdateRequestDTO();
+        request.setTitle("바뀐 회의");
+        given(meetingRepository.findById(MEETING_ID)).willReturn(Optional.of(meeting));
+
+        TransactionSynchronizationManager.initSynchronization();
+        try {
+            meetingService.updateMeeting(MEETING_ID, request, HOST_ID);
+            // 커밋 전에는 알림을 보내지 않는다
+            verifyNoInteractions(notificationService);
+
+            commit();
+        } finally {
+            TransactionSynchronizationManager.clearSynchronization();
+        }
+
+        assertNotified(receivers, meeting, NotificationType.MEETING_UPDATED, "'바뀐 회의' 회의가 수정되었습니다.");
+    }
+
+    @Test
+    @DisplayName("회의를 취소하면 커밋 후 응답 대기·수락한 참여자에게만 취소 알림을 보낸다")
+    void sendsCancelNotificationAfterCommit() {
+        Meeting meeting = savedRoomMeeting();
+        Receivers receivers = givenParticipants(meeting);
+        given(meetingRepository.findById(MEETING_ID)).willReturn(Optional.of(meeting));
+
+        TransactionSynchronizationManager.initSynchronization();
+        try {
+            meetingService.cancelMeeting(MEETING_ID, HOST_ID);
+            verifyNoInteractions(notificationService);
+
+            commit();
+        } finally {
+            TransactionSynchronizationManager.clearSynchronization();
+        }
+
+        assertNotified(receivers, meeting, NotificationType.MEETING_CANCELED, "'주간 회의' 회의가 취소되었습니다.");
+    }
+
+    @Test
+    @DisplayName("주최자가 아닌 회원의 수정 요청이 403으로 막히면 알림을 보내지 않는다")
+    void skipsNotificationWhenNonHostUpdates() {
+        Meeting meeting = savedRoomMeeting();
+        MeetingUpdateRequestDTO request = new MeetingUpdateRequestDTO();
+        request.setTitle("바뀐 회의");
+        given(meetingRepository.findById(MEETING_ID)).willReturn(Optional.of(meeting));
+
+        TransactionSynchronizationManager.initSynchronization();
+        try {
+            assertThatThrownBy(() -> meetingService.updateMeeting(MEETING_ID, request, INVITEE_ID))
+                .isInstanceOf(ResponseStatusException.class);
+
+            assertThat(TransactionSynchronizationManager.getSynchronizations()).isEmpty();
+        } finally {
+            TransactionSynchronizationManager.clearSynchronization();
+        }
+        verifyNoInteractions(notificationService);
+    }
+
+    @Test
     @DisplayName("주최자가 아닌 회원이 끝난 회의를 수정하면 409가 아닌 403을 반환한다")
     void checksHostBeforeEndedMeeting() {
         Meeting meeting = savedRoomMeeting();
@@ -550,6 +618,36 @@ class MeetingServiceTest {
                                            InviteStatus inviteStatus) {
         return MeetingParticipant.builder().meeting(meeting).member(member).role(role).inviteStatus(inviteStatus)
             .build();
+    }
+
+    // 알림 대상 확인용 참여자: 주최자, 응답 대기, 수락, 거절, 초대 취소
+    private record Receivers(Member pending, Member accepted, Member declined, Member canceled) {
+    }
+
+    private Receivers givenParticipants(Meeting meeting) {
+        Receivers receivers = new Receivers(member(2L, "대기"), member(3L, "수락"), member(4L, "거절"),
+            member(5L, "취소"));
+        given(meetingParticipantRepository.findAllWithMemberByMeetingId(MEETING_ID)).willReturn(List.of(
+            participant(meeting, host, ParticipantRole.HOST, InviteStatus.ACCEPTED),
+            participant(meeting, receivers.pending(), ParticipantRole.ATTENDEE, InviteStatus.PENDING),
+            participant(meeting, receivers.accepted(), ParticipantRole.ATTENDEE, InviteStatus.ACCEPTED),
+            participant(meeting, receivers.declined(), ParticipantRole.ATTENDEE, InviteStatus.DECLINED),
+            participant(meeting, receivers.canceled(), ParticipantRole.ATTENDEE, InviteStatus.CANCELED)
+        ));
+        return receivers;
+    }
+
+    // 트랜잭션 커밋 뒤의 동작(afterCommit)을 실행한다
+    private void commit() {
+        TransactionSynchronizationManager.getSynchronizations().forEach(TransactionSynchronization::afterCommit);
+    }
+
+    private void assertNotified(Receivers receivers, Meeting meeting, NotificationType type, String message) {
+        verify(notificationService).createNotification(receivers.pending(), meeting, host, type, message);
+        verify(notificationService).createNotification(receivers.accepted(), meeting, host, type, message);
+        verify(notificationService, never()).createNotification(eq(receivers.declined()), any(), any(), any(), any());
+        verify(notificationService, never()).createNotification(eq(receivers.canceled()), any(), any(), any(), any());
+        verify(notificationService, never()).createNotification(eq(host), any(), any(), any(), any());
     }
 
     // 상세 조회 예외의 상태와 문구를 확인한다
