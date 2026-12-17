@@ -42,3 +42,10 @@ stt:
     url: ${STT_WORKER_URL:http://localhost:9000}
     # 워커에 보내는 HTTP 요청 한 번의 제한 시간입니다(변환 전체 시간이 아님)
     timeout: ${STT_WORKER_TIMEOUT:5s}
+
+# 외부 회의 장소 검색(네이버 API HUB 지역 검색). 키 값은 담당자에게 받아 환경변수로 넣습니다
+# 없으면 서버는 켜지지만 장소 검색이 503을 반환합니다
+naver:
+  api-hub:
+    client-id: ${NAVER_API_HUB_CLIENT_ID:}
+    client-secret: ${NAVER_API_HUB_CLIENT_SECRET:}
