@@ -57,8 +57,9 @@ public class MeetingInvitationService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "호스트는 초대에 응답할 수 없습니다.");
         }
 
-        // 4. 예정된 회의만 응답할 수 있다 (취소·진행 중·종료된 회의는 막는다)
-        if (participant.getMeeting().getStatus() != MeetingStatus.SCHEDULED) {
+        // 4. 예정·진행 중인 회의만 응답할 수 있다 (취소·종료된 회의는 막는다)
+        MeetingStatus meetingStatus = participant.getMeeting().getStatus();
+        if (meetingStatus != MeetingStatus.SCHEDULED && meetingStatus != MeetingStatus.IN_PROGRESS) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "응답할 수 없는 회의입니다.");
         }
 
