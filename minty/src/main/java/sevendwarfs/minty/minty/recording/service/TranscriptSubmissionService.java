@@ -10,6 +10,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
+import sevendwarfs.minty.minty.minutes.service.MinutesService;
 import sevendwarfs.minty.minty.recording.integration.SttClient;
 
 /** HTTP 변환은 별도 스레드에서 기다려 WebSocket 종료 처리를 막지 않습니다. */
@@ -20,6 +21,7 @@ public class TranscriptSubmissionService {
 
     private final TranscriptService transcriptService;
     private final SttClient sttClient;
+    private final MinutesService minutesService;
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
 
     public synchronized void submitRecording(Long recordingId) {
@@ -38,11 +40,22 @@ public class TranscriptSubmissionService {
     }
 
     private void transcribe(TranscriptSubmitTarget task) {
+        Optional<Long> meetingId;
         try {
-            transcriptService.applyResult(task.transcriptId(), sttClient.transcribe(task.file()));
+            meetingId = transcriptService.applyResult(task.transcriptId(), sttClient.transcribe(task.file()));
         } catch (RuntimeException exception) {
             log.warn("STT transcription failed. transcriptId={}", task.transcriptId(), exception);
             transcriptService.failSynchronousProcessing(task.transcriptId());
+            return;
+        }
+        meetingId.ifPresent(id -> generateMinutes(id, task.transcriptId()));
+    }
+
+    private void generateMinutes(Long meetingId, Long transcriptId) {
+        try {
+            minutesService.generate(meetingId);
+        } catch (RuntimeException exception) {
+            log.warn("AI minutes generation failed. meetingId={}, transcriptId={}", meetingId, transcriptId, exception);
         }
     }
 

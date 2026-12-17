@@ -20,11 +20,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.http.HttpStatus;
 import org.springframework.test.util.ReflectionTestUtils;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
-import ch.qos.logback.classic.Logger;
-import ch.qos.logback.classic.spi.ILoggingEvent;
-import ch.qos.logback.core.read.ListAppender;
-import org.slf4j.LoggerFactory;
 import org.springframework.web.server.ResponseStatusException;
 import sevendwarfs.minty.minty.meeting.entity.Meeting;
 import sevendwarfs.minty.minty.member.entity.Member;
@@ -103,23 +98,8 @@ class TranscriptServiceTest {
         // given
         Transcript transcript = processingTranscript();
         SttJobResult result = SttJobResult.done(List.of(new SttSegment(0.0, 3.52, "오늘 회의를 시작하겠습니다.")));
-        Logger logger = (Logger) LoggerFactory.getLogger(TranscriptService.class);
-        ListAppender<ILoggingEvent> appender = new ListAppender<>();
-        appender.start();
-        logger.addAppender(appender);
-
         // when
-        TransactionSynchronizationManager.initSynchronization();
-        try {
-            transcriptService().applyResult(TRANSCRIPT_ID, result);
-            assertThat(appender.list).noneMatch(event -> event.getFormattedMessage().contains("summary integration pending"));
-            TransactionSynchronizationManager.getSynchronizations().forEach(sync -> sync.afterCommit());
-            assertThat(appender.list).anyMatch(event -> event.getFormattedMessage()
-                .contains("summary integration pending. meetingId=12, transcriptId=300"));
-        } finally {
-            TransactionSynchronizationManager.clearSynchronization();
-            logger.detachAppender(appender);
-        }
+        transcriptService().applyResult(TRANSCRIPT_ID, result);
 
         // then
         assertThat(transcript.getStatus()).isEqualTo(TranscriptStatus.DONE);

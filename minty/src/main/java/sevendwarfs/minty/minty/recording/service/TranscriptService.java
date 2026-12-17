@@ -12,8 +12,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.server.ResponseStatusException;
 import sevendwarfs.minty.minty.meeting.entity.Meeting;
 import sevendwarfs.minty.minty.recording.entity.Recording;
@@ -117,26 +115,19 @@ public class TranscriptService {
             .map(transcript -> transcript.getRecording().getId()).toList();
     }
 
-    // 워커의 동기 응답을 저장하고 트랜잭션 커밋 후 후속 작업 지점을 기록한다.
+    // 반환 후 호출자가 커밋된 전사의 회의 ID로 회의록 생성을 시작한다.
     @Transactional
-    public void applyResult(Long transcriptId, SttJobResult result) {
+    public Optional<Long> applyResult(Long transcriptId, SttJobResult result) {
         Transcript transcript = findTranscript(transcriptId);
         if (transcript.getStatus() != TranscriptStatus.PROCESSING) {
-            return;
+            return Optional.empty();
         }
         switch (result.status()) {
             case DONE -> {
                 transcript.complete(toContent(result.segments()));
-                Long meetingId = transcript.getRecording().getMeeting().getId();
-                TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-                    @Override
-                    public void afterCommit() {
-                        log.info("AI minutes summary integration pending. meetingId={}, transcriptId={}",
-                            meetingId, transcriptId);
-                    }
-                });
                 log.info("Transcript completed. transcriptId={}, segmentCount={}",
                     transcriptId, result.segments().size());
+                return Optional.of(transcript.getRecording().getMeeting().getId());
             }
             default -> throw new IllegalStateException("완료되지 않은 STT 결과입니다.");
         }
