@@ -224,4 +224,4 @@ Authorization: Bearer {액세스 토큰}
 | 배포 정보 출력 | 배포 시각·배포자는 PDF에 나오지 않는다 | 출력할지 |
 | 시간대 | 푸터 시각만 `Asia/Seoul`로 구한다. 저장된 일시는 그대로 표시한다 | 서버·DB 시간대 |
 | 재요약 권한 | #72 `POST /retry`는 로그인만 확인하고 참여자 확인이 없다 | #72 담당과 권한 확인 |
-| 회의 목록 버튼 | 목록 행에서 PDF를 받는 경로는 없다. `MinutesOverviewService.findByMeetingIds`가 회의별 배포 여부(`minutesPublished`)를 주지만 overview 목록 응답은 아직 쓰지 않는다 | 목록에도 버튼을 둘지, 목록 응답에 배포 여부를 넣을지 |
+| 회의 목록 버튼 | overview 목록 세 응답의 각 행은 `minutesPublished`(배포했으면 true, 배포 전이거나 회의록이 없으면 false)를 준다. 목록 행의 PDF 내려받기는 목록 전용 경로 없이 위 PDF API를 그대로 쓴다 | 없음 |
