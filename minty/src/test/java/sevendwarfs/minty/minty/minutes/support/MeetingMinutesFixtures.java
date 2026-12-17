@@ -57,6 +57,12 @@ public final class MeetingMinutesFixtures {
         return with(meeting, "status", status);
     }
 
+    public static Meeting meeting(Member host, String location) {
+        Meeting meeting = Meeting.builder().host(host).location(location).title("주간 회의").maxParticipants(10)
+                .startAt(START_AT).endAt(START_AT.plusHours(1)).agenda("진행 상황 공유").build();
+        return with(meeting, "status", MeetingStatus.ENDED);
+    }
+
     public static MeetingParticipant participant(Meeting meeting, Member member, ParticipantRole role,
             InviteStatus inviteStatus) {
         return MeetingParticipant.builder().meeting(meeting).member(member).role(role)
