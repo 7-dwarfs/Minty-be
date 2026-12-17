@@ -124,9 +124,9 @@ public class MeetingService {
     // 회의를 수정한다. 보내지 않은(null) 값은 바꾸지 않는다.
     // 조회한 엔티티의 값을 바꾸면 트랜잭션이 끝날 때 JPA가 UPDATE를 실행한다(변경 감지).
     @Transactional
-    public MeetingResponseDTO updateMeeting(Long meetingId, MeetingUpdateRequestDTO request) {
+    public MeetingResponseDTO updateMeeting(Long meetingId, MeetingUpdateRequestDTO request, Long memberId) {
         Meeting meeting = getMeeting(meetingId);
-        // TODO(#42): 주최자나 참석자만 수정할 수 있게 권한 확인
+        checkHost(meeting, memberId);
         checkChangeable(meeting);
         // 바뀐 뒤의 값을 먼저 정한다. 보내지 않은 값은 지금 값을 쓴다.
         LocalDateTime startAt = request.getStartAt() != null ? request.getStartAt() : meeting.getStartAt();
@@ -185,9 +185,9 @@ public class MeetingService {
 
     // 회의를 취소한다. 행은 지우지 않고 상태만 CANCELED로 바꾼다.
     @Transactional
-    public void cancelMeeting(Long meetingId) {
+    public void cancelMeeting(Long meetingId, Long memberId) {
         Meeting meeting = getMeeting(meetingId);
-        // TODO(#42): 주최자만 취소할 수 있게 권한 확인
+        checkHost(meeting, memberId);
         checkChangeable(meeting);
 
         meeting.cancel();
@@ -244,6 +244,13 @@ public class MeetingService {
 
     private ResponseStatusException requestError(MeetingErrorCode error) {
         return new ResponseStatusException(error.getStatus(), error.getMessage());
+    }
+
+    // 주최자만 수정·취소할 수 있다. 끝난·취소된 회의인지보다 먼저 확인한다
+    private void checkHost(Meeting meeting, Long memberId) {
+        if (!meeting.getHost().getId().equals(memberId)) {
+            throw requestError(MeetingErrorCode.MEETING_NOT_HOST);
+        }
     }
 
     // 끝났거나 취소된 회의는 수정·취소할 수 없다
