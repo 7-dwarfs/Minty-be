@@ -10,10 +10,12 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpStatus;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.web.server.ResponseStatusException;
 import sevendwarfs.minty.minty.meeting.entity.InviteStatus;
 import sevendwarfs.minty.minty.meeting.entity.Meeting;
 import sevendwarfs.minty.minty.meeting.entity.MeetingParticipant;
+import sevendwarfs.minty.minty.meeting.entity.MeetingStatus;
 import sevendwarfs.minty.minty.meeting.entity.ParticipantRole;
 import sevendwarfs.minty.minty.meeting.repository.MeetingParticipantRepository;
 import sevendwarfs.minty.minty.member.entity.AuthProvider;
@@ -76,6 +78,27 @@ class MeetingInvitationServiceTest {
         meetingInvitationService.respondToInvitation(MEETING_ID, MEMBER_ID, InviteStatus.DECLINED);
 
         assertThat(participant.getInviteStatus()).isEqualTo(InviteStatus.DECLINED);
+    }
+
+    @Test
+    @DisplayName("진행 중인 회의의 초대도 수락할 수 있다")
+    void acceptInvitationOfMeetingInProgress() {
+        ReflectionTestUtils.setField(meeting, "status", MeetingStatus.IN_PROGRESS);
+        MeetingParticipant participant = participant(ParticipantRole.ATTENDEE, InviteStatus.PENDING);
+        givenParticipant(participant);
+
+        meetingInvitationService.respondToInvitation(MEETING_ID, MEMBER_ID, InviteStatus.ACCEPTED);
+
+        assertThat(participant.getInviteStatus()).isEqualTo(InviteStatus.ACCEPTED);
+    }
+
+    @Test
+    @DisplayName("종료된 회의의 초대에 응답하면 409를 반환한다")
+    void rejectsEndedMeeting() {
+        ReflectionTestUtils.setField(meeting, "status", MeetingStatus.ENDED);
+        givenParticipant(participant(ParticipantRole.ATTENDEE, InviteStatus.PENDING));
+
+        assertRespondError(InviteStatus.ACCEPTED, HttpStatus.CONFLICT, "응답할 수 없는 회의입니다.");
     }
 
     @Test
