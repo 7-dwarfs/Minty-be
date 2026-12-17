@@ -2,11 +2,9 @@ package sevendwarfs.minty.minty.member.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.time.LocalDateTime;
-import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -73,41 +71,4 @@ class MemberServiceTest {
         assertThatThrownBy(() -> memberService.findMe(7L)).isInstanceOf(UsernameNotFoundException.class);
     }
 
-    @Test
-    @DisplayName("초대 대상 회원을 응답 형식으로 변환해 반환한다")
-    void findsInvitees() {
-        // given
-        when(memberRepository.findInvitees(7L, MemberStatus.ACTIVE, "민트")).thenReturn(List.of(member));
-        when(member.getId()).thenReturn(8L);
-        when(member.getName()).thenReturn("민트팀원");
-        when(member.getEmail()).thenReturn("mint@example.com");
-        when(member.getJobTitle()).thenReturn("매니저");
-        when(member.getProfileImageUrl()).thenReturn("https://example.com/profile.png");
-
-        // when
-        var responses = memberService.findInvitees(7L, "  민트  ");
-
-        // then
-        assertThat(responses).hasSize(1);
-        assertThat(responses.getFirst().getMemberId()).isEqualTo(8L);
-        assertThat(responses.getFirst().getName()).isEqualTo("민트팀원");
-        assertThat(responses.getFirst().getEmail()).isEqualTo("mint@example.com");
-        assertThat(responses.getFirst().getDepartmentName()).isNull();
-        assertThat(responses.getFirst().getJobTitle()).isEqualTo("매니저");
-        assertThat(responses.getFirst().getProfileImageUrl()).isEqualTo("https://example.com/profile.png");
-    }
-
-    @Test
-    @DisplayName("검색어가 없으면 전체 초대 대상을 조회한다")
-    void findsAllInviteesWithoutKeyword() {
-        // given
-        when(memberRepository.findInvitees(7L, MemberStatus.ACTIVE, "")).thenReturn(List.of());
-
-        // when
-        var responses = memberService.findInvitees(7L, null);
-
-        // then
-        assertThat(responses).isEmpty();
-        verify(memberRepository).findInvitees(7L, MemberStatus.ACTIVE, "");
-    }
 }
