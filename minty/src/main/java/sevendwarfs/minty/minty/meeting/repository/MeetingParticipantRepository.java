@@ -34,6 +34,7 @@ public interface MeetingParticipantRepository extends JpaRepository<MeetingParti
 
     // 캘린더용: 회원이 주최하거나 참석하는 회의 중 기간에 걸친 것을 시작 시각 순으로 찾는다.
     // 회의와 팝오버에 보여 줄 주최자·회의실을 함께 가져오고(join fetch), 제외할 상태(취소)의 회의는 뺀다.
+    // 초대 상태가 주어진 상태(응답 대기·수락)인 참여자만 찾아, 거절하거나 초대가 취소된 회의는 뺀다.
     // 외부 회의는 회의실이 없어서 회의실은 left join으로 가져온다.
     @Query("""
         select p from MeetingParticipant p
@@ -41,6 +42,7 @@ public interface MeetingParticipantRepository extends JpaRepository<MeetingParti
         join fetch m.host
         left join fetch m.meetingRoom
         where p.member.id = :memberId
+          and p.inviteStatus in :inviteStatuses
           and m.status <> :excludedStatus
           and m.startAt < :end
           and m.endAt > :start
@@ -48,6 +50,7 @@ public interface MeetingParticipantRepository extends JpaRepository<MeetingParti
         """)
     List<MeetingParticipant> findCalendar(
         @Param("memberId") Long memberId,
+        @Param("inviteStatuses") List<InviteStatus> inviteStatuses,
         @Param("excludedStatus") MeetingStatus excludedStatus,
         @Param("start") LocalDateTime start,
         @Param("end") LocalDateTime end
