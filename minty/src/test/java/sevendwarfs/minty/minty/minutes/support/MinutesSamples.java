@@ -1,7 +1,7 @@
 package sevendwarfs.minty.minty.minutes.support;
 
 /**
- * 회의록 문서 검사 테스트에서 쓰는 예시 문서입니다.
+ * 회의록 문서 검사와 PDF 변환 테스트에서 쓰는 예시 문서입니다.
  */
 public final class MinutesSamples {
 

@@ -15,6 +15,7 @@ public enum MinutesErrorCode {
     MEETING_ACCESS_DENIED(HttpStatus.FORBIDDEN, "회의를 열람할 권한이 없습니다."),
     MINUTES_NOT_FOUND(HttpStatus.NOT_FOUND, "회의록을 찾을 수 없습니다."),
     MINUTES_NOT_READY(HttpStatus.CONFLICT, "회의록이 아직 만들어지지 않았습니다."),
+    MINUTES_NOT_PUBLISHED(HttpStatus.CONFLICT, "배포된 회의록만 PDF로 받을 수 있습니다."),
     MINUTES_EDIT_CONFLICT(HttpStatus.CONFLICT, "회의록이 바뀌었습니다. 최신 내용을 확인해 주세요."),
     INVALID_MINUTES_CONTENT(HttpStatus.BAD_REQUEST, "회의록 문서 형식을 확인해 주세요."),
     MINUTES_REVISION_NOT_FOUND(HttpStatus.NOT_FOUND, "수정 기록을 찾을 수 없습니다."),
