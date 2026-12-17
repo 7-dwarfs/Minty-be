@@ -139,6 +139,11 @@ public class MeetingService {
             meetingCreateValidator.validateMeetingTime(startAt, endAt);
         }
 
+        // 최대 인원을 바꿀 때는 이미 참여한 인원보다 적게 줄이지 못하게 한다
+        if (request.getMaxParticipants() != null) {
+            checkParticipantCount(meeting.getId(), maxParticipants);
+        }
+
         // 1. 시간 순서
         checkTime(startAt, endAt);
 
@@ -225,6 +230,17 @@ public class MeetingService {
     private void checkTime(LocalDateTime startAt, LocalDateTime endAt) {
         if (!endAt.isAfter(startAt)) {
             throw requestError(MeetingErrorCode.MEETING_INVALID_TIME);
+        }
+    }
+
+    // 최대 인원이 현재 참여 인원보다 적지 않은지 확인한다
+    // 참여 인원은 주최자를 포함해 초대를 수락했거나 응답을 기다리는 참여자다 (거절·초대 취소는 빼고 센다)
+    private void checkParticipantCount(Long meetingId, int maxParticipants) {
+        long participantCount = meetingParticipantRepository.countByMeetingIdAndInviteStatusIn(
+            meetingId, List.of(InviteStatus.PENDING, InviteStatus.ACCEPTED));
+        if (maxParticipants < participantCount) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                "최대 참여 인원은 현재 참여 인원(" + participantCount + "명)보다 적을 수 없습니다.");
         }
     }
 

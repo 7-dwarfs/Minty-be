@@ -5,6 +5,7 @@ import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import sevendwarfs.minty.minty.meeting.entity.InviteStatus;
 import sevendwarfs.minty.minty.meeting.entity.MeetingParticipant;
 
 /**
@@ -25,4 +26,7 @@ public interface MeetingParticipantRepository extends JpaRepository<MeetingParti
             order by p.id
             """)
     List<MeetingParticipant> findAllWithMemberByMeetingId(@Param("meetingId") Long meetingId);
+
+    // 회의의 참여자 중 초대 상태가 주어진 상태인 행의 수를 센다
+    long countByMeetingIdAndInviteStatusIn(Long meetingId, List<InviteStatus> inviteStatuses);
 }
