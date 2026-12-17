@@ -138,6 +138,7 @@ public class Member {
         }
         this.status = MemberStatus.WITHDRAWN;
         this.withdrawnAt = withdrawnAt;
+        this.profileCompleted = false;
     }
 
 }
