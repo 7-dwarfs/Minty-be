@@ -124,6 +124,10 @@ public class Meeting {
         // 회의 시작 시각
         if (startAt != null) {
             this.startAt = startAt;
+            // 아직 시작하지 않은 진행 중 회의의 시각을 옮기면 예정으로 되돌린다. 새 시각이 되면 다시 진행 중이 된다.
+            if (this.status == MeetingStatus.IN_PROGRESS && this.broadcastStartedAt == null) {
+                this.status = MeetingStatus.SCHEDULED;
+            }
         }
         // 회의 종료 시각
         if (endAt != null) {

@@ -359,6 +359,35 @@ class MeetingServiceTest {
     }
 
     @Test
+    @DisplayName("주최자가 시작하지 않은 진행 중 회의의 시작 시각을 옮기면 예정으로 되돌린다")
+    void returnsToScheduledWhenUnstartedMeetingIsMoved() {
+        Meeting meeting = savedRoomMeeting();
+        ReflectionTestUtils.setField(meeting, "status", MeetingStatus.IN_PROGRESS);
+        MeetingUpdateRequestDTO request = new MeetingUpdateRequestDTO();
+        request.setStartAt(START_AT.plusMinutes(30));
+        given(meetingRepository.findById(MEETING_ID)).willReturn(Optional.of(meeting));
+
+        meetingService.updateMeeting(MEETING_ID, request, HOST_ID);
+
+        assertThat(meeting.getStatus()).isEqualTo(MeetingStatus.SCHEDULED);
+    }
+
+    @Test
+    @DisplayName("주최자가 이미 시작한 회의는 시작 시각을 옮겨도 진행 중으로 둔다")
+    void keepsInProgressWhenStartedMeetingIsMoved() {
+        Meeting meeting = savedRoomMeeting();
+        ReflectionTestUtils.setField(meeting, "status", MeetingStatus.IN_PROGRESS);
+        ReflectionTestUtils.setField(meeting, "broadcastStartedAt", START_AT);
+        MeetingUpdateRequestDTO request = new MeetingUpdateRequestDTO();
+        request.setStartAt(START_AT.plusMinutes(30));
+        given(meetingRepository.findById(MEETING_ID)).willReturn(Optional.of(meeting));
+
+        meetingService.updateMeeting(MEETING_ID, request, HOST_ID);
+
+        assertThat(meeting.getStatus()).isEqualTo(MeetingStatus.IN_PROGRESS);
+    }
+
+    @Test
     @DisplayName("시작 시각을 보내지 않은 수정은 지난 시간 검사를 하지 않는다")
     void skipsStartAtCheckWithoutStartAt() {
         Meeting meeting = savedRoomMeeting();
