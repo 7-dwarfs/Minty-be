@@ -1,6 +1,7 @@
 package sevendwarfs.minty.minty.minutes.controller;
 
 import java.nio.charset.StandardCharsets;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -15,6 +16,8 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import sevendwarfs.minty.minty.common.security.jwt.JwtTokenProvider;
+import sevendwarfs.minty.minty.member.entity.MemberStatus;
+import sevendwarfs.minty.minty.member.repository.MemberRepository;
 import sevendwarfs.minty.minty.minutes.exception.MinutesErrorCode;
 import sevendwarfs.minty.minty.minutes.exception.MinutesException;
 import sevendwarfs.minty.minty.minutes.service.MeetingMinutesPdfService;
@@ -40,6 +43,9 @@ class MeetingMinutesPdfControllerTest {
     // 발급 시각보다 앞선 만료 시각을 만들어 대기 없이 만료 토큰을 얻는다.
     private static final long EXPIRED_TOKEN_LIFETIME_MILLIS = -60_000L;
 
+    private static final long ACTIVE_MEMBER_ID = 1L;
+    private static final long INACTIVE_MEMBER_ID = 3L;
+
     @Autowired
     private MockMvc mockMvc;
 
@@ -51,6 +57,16 @@ class MeetingMinutesPdfControllerTest {
 
     @MockitoBean
     private MeetingMinutesPdfService pdfService;
+
+    // JWT 필터가 회원 상태를 확인하므로 활성 회원 여부만 대역으로 정한다.
+    @MockitoBean
+    private MemberRepository memberRepository;
+
+    @BeforeEach
+    void setUpActiveMember() {
+        given(memberRepository.existsByIdAndStatusAndWithdrawnAtIsNull(ACTIVE_MEMBER_ID, MemberStatus.ACTIVE))
+                .willReturn(true);
+    }
 
     @Test
     @DisplayName("PDF 내려받기 성공 응답은 application/pdf와 한글 파일 이름 헤더를 반환한다")
@@ -201,6 +217,21 @@ class MeetingMinutesPdfControllerTest {
         // then
         verify(pdfService).createPdf(10L, 1L);
         verifyNoMoreInteractions(pdfService);
+    }
+
+    @Test
+    @DisplayName("유효한 토큰이어도 활성 회원이 아니면 401 UNAUTHORIZED를 반환하고 조회하지 않는다")
+    void downloadPdf_inactiveMember() throws Exception {
+        // given
+        String token = bearer(INACTIVE_MEMBER_ID);
+
+        // when & then
+        mockMvc.perform(get("/api/meetings/10/minutes/export").param("format", "pdf")
+                        .header(HttpHeaders.AUTHORIZATION, token))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.status").value(401))
+                .andExpect(jsonPath("$.data.code").value("UNAUTHORIZED"));
+        verifyNoInteractions(pdfService);
     }
 
     @Test
