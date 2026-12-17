@@ -289,6 +289,44 @@ class OverviewServiceTest {
     }
 
     @Test
+    @DisplayName("배포 전이거나 회의록이 없으면 minutesPublished는 false이고, 배포한 회의록만 true다")
+    void findMeetings_minutesPublished() {
+        // given
+        Map<String, MeetingOverviewResponse> before = byKey(
+                overviewService.findMeetings(fixture.me(), whole(), OverviewSort.DEFAULT, false, null));
+        Long e1Id = fixture.keys().entrySet().stream().filter(entry -> entry.getValue().equals("E1"))
+                .findFirst().orElseThrow().getKey();
+        Minutes e1Minutes = entityManager.createQuery("select mi from Minutes mi where mi.meeting.id = :id",
+                Minutes.class).setParameter("id", e1Id).getSingleResult();
+        ReflectionTestUtils.setField(e1Minutes, "publishedAt", BASE);
+        entityManager.flush();
+        entityManager.clear();
+
+        // when
+        List<PageResponse<MeetingOverviewResponse>> lists = List.of(
+                overviewService.findMeetings(fixture.me(), whole(), OverviewSort.DEFAULT, false, null),
+                overviewService.findMyMeetings(fixture.me(), whole(), OverviewSort.DEFAULT, false, null),
+                overviewService.findDepartmentMeetings(fixture.me(), whole(), OverviewSort.DEFAULT, false, null));
+
+        // then
+        assertThat(before.get("E1").getMinuteStatus()).isEqualTo(MinutesStatus.COMPLETED);
+        assertThat(before.values()).allSatisfy(meeting -> assertThat(meeting.isMinutesPublished()).isFalse());
+        for (PageResponse<MeetingOverviewResponse> list : lists) {
+            Map<String, MeetingOverviewResponse> meetings = byKey(list);
+            assertThat(meetings.get("E1").isMinutesPublished()).isTrue();
+            assertThat(meetings.get("E1").getMinuteStatus()).isEqualTo(MinutesStatus.COMPLETED);
+            meetings.forEach((key, meeting) -> {
+                if (!key.equals("E1")) {
+                    assertThat(meeting.isMinutesPublished()).as(key).isFalse();
+                }
+            });
+        }
+        // 회의록이 실패 상태이거나 없는 회의도 false다
+        assertThat(byKey(lists.get(0)).get("E3").isMinutesPublished()).isFalse();
+        assertThat(byKey(lists.get(0)).get("E5").isMinutesPublished()).isFalse();
+    }
+
+    @Test
     @DisplayName("미참석 회의만 보면 전체·부서는 내 역할이 없는 회의만, 내 회의는 0건이고 합계도 그 기준이다")
     void findMeetings_absentOnly() {
         // when
