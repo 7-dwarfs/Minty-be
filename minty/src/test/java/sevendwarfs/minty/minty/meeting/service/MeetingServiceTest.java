@@ -25,6 +25,7 @@ import sevendwarfs.minty.minty.meeting.entity.InviteStatus;
 import sevendwarfs.minty.minty.meeting.entity.Meeting;
 import sevendwarfs.minty.minty.meeting.entity.MeetingParticipant;
 import sevendwarfs.minty.minty.meeting.entity.MeetingRoom;
+import sevendwarfs.minty.minty.meeting.entity.MeetingStatus;
 import sevendwarfs.minty.minty.meeting.entity.ParticipantRole;
 import sevendwarfs.minty.minty.meeting.exception.MeetingErrorCode;
 import sevendwarfs.minty.minty.meeting.repository.MeetingParticipantRepository;
@@ -267,7 +268,7 @@ class MeetingServiceTest {
         willThrow(new ResponseStatusException(HttpStatus.BAD_REQUEST, PAST_START_REASON))
             .given(meetingCreateValidator).validateMeetingTime(pastStartAt, END_AT);
 
-        assertThatThrownBy(() -> meetingService.updateMeeting(MEETING_ID, request))
+        assertThatThrownBy(() -> meetingService.updateMeeting(MEETING_ID, request, HOST_ID))
             .isInstanceOfSatisfying(ResponseStatusException.class, exception -> {
                 assertThat(exception.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
                 assertThat(exception.getReason()).isEqualTo(PAST_START_REASON);
@@ -285,7 +286,7 @@ class MeetingServiceTest {
         request.setStartAt(newStartAt);
         given(meetingRepository.findById(MEETING_ID)).willReturn(Optional.of(meeting));
 
-        MeetingResponseDTO response = meetingService.updateMeeting(MEETING_ID, request);
+        MeetingResponseDTO response = meetingService.updateMeeting(MEETING_ID, request, HOST_ID);
 
         verify(meetingCreateValidator).validateMeetingTime(newStartAt, END_AT);
         assertThat(response.getStartAt()).isEqualTo(newStartAt);
@@ -299,10 +300,65 @@ class MeetingServiceTest {
         request.setTitle("바뀐 회의");
         given(meetingRepository.findById(MEETING_ID)).willReturn(Optional.of(meeting));
 
-        MeetingResponseDTO response = meetingService.updateMeeting(MEETING_ID, request);
+        MeetingResponseDTO response = meetingService.updateMeeting(MEETING_ID, request, HOST_ID);
 
         verify(meetingCreateValidator, never()).validateMeetingTime(any(), any());
         assertThat(response.getTitle()).isEqualTo("바뀐 회의");
+    }
+
+    @Test
+    @DisplayName("주최자가 아닌 회원이 회의를 수정하면 403을 반환하고 회의를 바꾸지 않는다")
+    void rejectsUpdateByNonHost() {
+        Meeting meeting = savedRoomMeeting();
+        MeetingUpdateRequestDTO request = new MeetingUpdateRequestDTO();
+        request.setTitle("바뀐 회의");
+        given(meetingRepository.findById(MEETING_ID)).willReturn(Optional.of(meeting));
+
+        assertThatThrownBy(() -> meetingService.updateMeeting(MEETING_ID, request, INVITEE_ID))
+            .isInstanceOfSatisfying(ResponseStatusException.class, exception -> {
+                assertThat(exception.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+                assertThat(exception.getReason()).isEqualTo(MeetingErrorCode.MEETING_NOT_HOST.getMessage());
+            });
+        assertThat(meeting.getTitle()).isEqualTo("주간 회의");
+    }
+
+    @Test
+    @DisplayName("주최자가 아닌 회원이 회의를 취소하면 403을 반환하고 회의를 취소하지 않는다")
+    void rejectsCancelByNonHost() {
+        Meeting meeting = savedRoomMeeting();
+        given(meetingRepository.findById(MEETING_ID)).willReturn(Optional.of(meeting));
+
+        assertThatThrownBy(() -> meetingService.cancelMeeting(MEETING_ID, INVITEE_ID))
+            .isInstanceOfSatisfying(ResponseStatusException.class, exception -> {
+                assertThat(exception.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+                assertThat(exception.getReason()).isEqualTo(MeetingErrorCode.MEETING_NOT_HOST.getMessage());
+            });
+        assertThat(meeting.getStatus()).isEqualTo(MeetingStatus.SCHEDULED);
+    }
+
+    @Test
+    @DisplayName("주최자는 회의를 취소할 수 있다")
+    void cancelsMeetingByHost() {
+        Meeting meeting = savedRoomMeeting();
+        given(meetingRepository.findById(MEETING_ID)).willReturn(Optional.of(meeting));
+
+        meetingService.cancelMeeting(MEETING_ID, HOST_ID);
+
+        assertThat(meeting.getStatus()).isEqualTo(MeetingStatus.CANCELED);
+    }
+
+    @Test
+    @DisplayName("주최자가 아닌 회원이 끝난 회의를 수정하면 409가 아닌 403을 반환한다")
+    void checksHostBeforeEndedMeeting() {
+        Meeting meeting = savedRoomMeeting();
+        ReflectionTestUtils.setField(meeting, "status", MeetingStatus.ENDED);
+        MeetingUpdateRequestDTO request = new MeetingUpdateRequestDTO();
+        request.setTitle("바뀐 회의");
+        given(meetingRepository.findById(MEETING_ID)).willReturn(Optional.of(meeting));
+
+        assertThatThrownBy(() -> meetingService.updateMeeting(MEETING_ID, request, INVITEE_ID))
+            .isInstanceOfSatisfying(ResponseStatusException.class, exception ->
+                assertThat(exception.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN));
     }
 
     private Meeting savedRoomMeeting() {

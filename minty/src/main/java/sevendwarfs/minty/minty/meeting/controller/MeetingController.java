@@ -61,15 +61,18 @@ public class MeetingController {
     @PatchMapping("/{meetingId}")
     public ResponseEntity<ApiResponse<MeetingResponseDTO>> updateMeeting(
         @PathVariable Long meetingId, // 주소 경로(URL 주소 안에 들어 있는 값을 꺼내서 메서드 인자로 받는 어노테이션)
-        @Valid @RequestBody MeetingUpdateRequestDTO request) {
-        MeetingResponseDTO response = meetingService.updateMeeting(meetingId, request);
+        @Valid @RequestBody MeetingUpdateRequestDTO request,
+        @AuthenticationPrincipal Long memberId) {
+        MeetingResponseDTO response = meetingService.updateMeeting(meetingId, request, memberId);
         return ResponseEntity.ok(ApiResponse.of(HttpStatus.OK, response, ResponseMessage.SUCCESS));
     }
 
     @Operation(summary = "회의 취소")
     @DeleteMapping("/{meetingId}")
-    public ResponseEntity<Void> cancelMeeting(@PathVariable Long meetingId) {
-        meetingService.cancelMeeting(meetingId);
+    public ResponseEntity<Void> cancelMeeting(
+        @PathVariable Long meetingId,
+        @AuthenticationPrincipal Long memberId) {
+        meetingService.cancelMeeting(meetingId, memberId);
         return ResponseEntity.noContent().build();
     }
 
