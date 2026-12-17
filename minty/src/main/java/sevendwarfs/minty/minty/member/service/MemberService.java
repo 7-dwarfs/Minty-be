@@ -1,5 +1,6 @@
 package sevendwarfs.minty.minty.member.service;
 
+import java.time.LocalDateTime;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -40,6 +41,17 @@ public class MemberService {
             .filter(member -> member.getStatus() == MemberStatus.ACTIVE && member.getWithdrawnAt() == null)
             .map(MemberResponse::from)
             .orElseThrow(() -> new UsernameNotFoundException("활성 회원을 찾을 수 없습니다."));
+    }
+
+    @Transactional
+    public void withdraw(Long memberId) {
+        if (memberId == null) {
+            throw new MemberProfileException(HttpStatus.UNAUTHORIZED, "UNAUTHORIZED");
+        }
+        Member member = memberRepository.findById(memberId)
+                .filter(found -> found.getStatus() == MemberStatus.ACTIVE && found.getWithdrawnAt() == null)
+                .orElseThrow(() -> new MemberProfileException(HttpStatus.NOT_FOUND, "MEMBER_NOT_FOUND"));
+        member.withdraw(LocalDateTime.now());
     }
 
     public List<InviteeResponse> findInvitees(Long memberId, String keyword) {

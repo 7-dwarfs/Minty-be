@@ -15,6 +15,8 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpStatus;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.server.ResponseStatusException;
 import sevendwarfs.minty.minty.meeting.dto.MeetingCreateRequestDTO;
 import sevendwarfs.minty.minty.meeting.dto.MeetingDetailResponseDTO;
@@ -25,6 +27,7 @@ import sevendwarfs.minty.minty.meeting.entity.InviteStatus;
 import sevendwarfs.minty.minty.meeting.entity.Meeting;
 import sevendwarfs.minty.minty.meeting.entity.MeetingParticipant;
 import sevendwarfs.minty.minty.meeting.entity.MeetingRoom;
+import sevendwarfs.minty.minty.meeting.entity.MeetingStatus;
 import sevendwarfs.minty.minty.meeting.entity.ParticipantRole;
 import sevendwarfs.minty.minty.meeting.exception.MeetingErrorCode;
 import sevendwarfs.minty.minty.meeting.repository.MeetingParticipantRepository;
@@ -33,28 +36,33 @@ import sevendwarfs.minty.minty.meeting.repository.MeetingRoomRepository;
 import sevendwarfs.minty.minty.member.entity.AuthProvider;
 import sevendwarfs.minty.minty.member.entity.Member;
 import sevendwarfs.minty.minty.member.repository.MemberRepository;
+import sevendwarfs.minty.minty.notification.entity.NotificationType;
 import sevendwarfs.minty.minty.notification.service.NotificationService;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.groups.Tuple.tuple;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.willThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 
 @ExtendWith(MockitoExtension.class)
 class MeetingServiceTest {
 
     private static final Long HOST_ID = 1L;
     private static final Long ROOM_ID = 10L;
+    private static final Long OTHER_ROOM_ID = 11L;
     private static final Long MEETING_ID = 100L;
     private static final Long INVITEE_ID = 2L;
     private static final LocalDateTime START_AT = LocalDateTime.of(2026, 12, 20, 14, 0);
     private static final LocalDateTime END_AT = LocalDateTime.of(2026, 12, 20, 15, 0);
     private static final LocalDateTime CREATED_AT = LocalDateTime.of(2026, 12, 16, 9, 30);
     private static final String PAST_START_REASON = "회의 시작 시각은 현재 시각보다 빠를 수 없습니다.";
+    private static final String ROOM_ORGANIZATION_REASON = "호스트의 소속과 회의실의 소속이 다릅니다.";
 
     @Mock
     private MeetingRepository meetingRepository;
@@ -267,7 +275,7 @@ class MeetingServiceTest {
         willThrow(new ResponseStatusException(HttpStatus.BAD_REQUEST, PAST_START_REASON))
             .given(meetingCreateValidator).validateMeetingTime(pastStartAt, END_AT);
 
-        assertThatThrownBy(() -> meetingService.updateMeeting(MEETING_ID, request))
+        assertThatThrownBy(() -> meetingService.updateMeeting(MEETING_ID, request, HOST_ID))
             .isInstanceOfSatisfying(ResponseStatusException.class, exception -> {
                 assertThat(exception.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
                 assertThat(exception.getReason()).isEqualTo(PAST_START_REASON);
@@ -285,7 +293,7 @@ class MeetingServiceTest {
         request.setStartAt(newStartAt);
         given(meetingRepository.findById(MEETING_ID)).willReturn(Optional.of(meeting));
 
-        MeetingResponseDTO response = meetingService.updateMeeting(MEETING_ID, request);
+        MeetingResponseDTO response = meetingService.updateMeeting(MEETING_ID, request, HOST_ID);
 
         verify(meetingCreateValidator).validateMeetingTime(newStartAt, END_AT);
         assertThat(response.getStartAt()).isEqualTo(newStartAt);
@@ -299,10 +307,297 @@ class MeetingServiceTest {
         request.setTitle("바뀐 회의");
         given(meetingRepository.findById(MEETING_ID)).willReturn(Optional.of(meeting));
 
-        MeetingResponseDTO response = meetingService.updateMeeting(MEETING_ID, request);
+        MeetingResponseDTO response = meetingService.updateMeeting(MEETING_ID, request, HOST_ID);
 
         verify(meetingCreateValidator, never()).validateMeetingTime(any(), any());
         assertThat(response.getTitle()).isEqualTo("바뀐 회의");
+    }
+
+    @Test
+    @DisplayName("주최자가 아닌 회원이 회의를 수정하면 403을 반환하고 회의를 바꾸지 않는다")
+    void rejectsUpdateByNonHost() {
+        Meeting meeting = savedRoomMeeting();
+        MeetingUpdateRequestDTO request = new MeetingUpdateRequestDTO();
+        request.setTitle("바뀐 회의");
+        given(meetingRepository.findById(MEETING_ID)).willReturn(Optional.of(meeting));
+
+        assertThatThrownBy(() -> meetingService.updateMeeting(MEETING_ID, request, INVITEE_ID))
+            .isInstanceOfSatisfying(ResponseStatusException.class, exception -> {
+                assertThat(exception.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+                assertThat(exception.getReason()).isEqualTo(MeetingErrorCode.MEETING_NOT_HOST.getMessage());
+            });
+        assertThat(meeting.getTitle()).isEqualTo("주간 회의");
+    }
+
+    @Test
+    @DisplayName("주최자가 아닌 회원이 회의를 취소하면 403을 반환하고 회의를 취소하지 않는다")
+    void rejectsCancelByNonHost() {
+        Meeting meeting = savedRoomMeeting();
+        given(meetingRepository.findById(MEETING_ID)).willReturn(Optional.of(meeting));
+
+        assertThatThrownBy(() -> meetingService.cancelMeeting(MEETING_ID, INVITEE_ID))
+            .isInstanceOfSatisfying(ResponseStatusException.class, exception -> {
+                assertThat(exception.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+                assertThat(exception.getReason()).isEqualTo(MeetingErrorCode.MEETING_NOT_HOST.getMessage());
+            });
+        assertThat(meeting.getStatus()).isEqualTo(MeetingStatus.SCHEDULED);
+    }
+
+    @Test
+    @DisplayName("주최자는 회의를 취소할 수 있다")
+    void cancelsMeetingByHost() {
+        Meeting meeting = savedRoomMeeting();
+        given(meetingRepository.findById(MEETING_ID)).willReturn(Optional.of(meeting));
+
+        meetingService.cancelMeeting(MEETING_ID, HOST_ID);
+
+        assertThat(meeting.getStatus()).isEqualTo(MeetingStatus.CANCELED);
+    }
+
+    @Test
+    @DisplayName("회의를 수정하면 커밋 후 응답 대기·수락한 참여자에게만 수정 알림을 보낸다")
+    void sendsUpdateNotificationAfterCommit() {
+        Meeting meeting = savedRoomMeeting();
+        Receivers receivers = givenParticipants(meeting);
+        MeetingUpdateRequestDTO request = new MeetingUpdateRequestDTO();
+        request.setTitle("바뀐 회의");
+        given(meetingRepository.findById(MEETING_ID)).willReturn(Optional.of(meeting));
+
+        TransactionSynchronizationManager.initSynchronization();
+        try {
+            meetingService.updateMeeting(MEETING_ID, request, HOST_ID);
+            // 커밋 전에는 알림을 보내지 않는다
+            verifyNoInteractions(notificationService);
+
+            commit();
+        } finally {
+            TransactionSynchronizationManager.clearSynchronization();
+        }
+
+        assertNotified(receivers, meeting, NotificationType.MEETING_UPDATED, "'바뀐 회의' 회의가 수정되었습니다.");
+    }
+
+    @Test
+    @DisplayName("회의를 취소하면 커밋 후 응답 대기·수락한 참여자에게만 취소 알림을 보낸다")
+    void sendsCancelNotificationAfterCommit() {
+        Meeting meeting = savedRoomMeeting();
+        Receivers receivers = givenParticipants(meeting);
+        given(meetingRepository.findById(MEETING_ID)).willReturn(Optional.of(meeting));
+
+        TransactionSynchronizationManager.initSynchronization();
+        try {
+            meetingService.cancelMeeting(MEETING_ID, HOST_ID);
+            verifyNoInteractions(notificationService);
+
+            commit();
+        } finally {
+            TransactionSynchronizationManager.clearSynchronization();
+        }
+
+        assertNotified(receivers, meeting, NotificationType.MEETING_CANCELED, "'주간 회의' 회의가 취소되었습니다.");
+    }
+
+    @Test
+    @DisplayName("주최자가 아닌 회원의 수정 요청이 403으로 막히면 알림을 보내지 않는다")
+    void skipsNotificationWhenNonHostUpdates() {
+        Meeting meeting = savedRoomMeeting();
+        MeetingUpdateRequestDTO request = new MeetingUpdateRequestDTO();
+        request.setTitle("바뀐 회의");
+        given(meetingRepository.findById(MEETING_ID)).willReturn(Optional.of(meeting));
+
+        TransactionSynchronizationManager.initSynchronization();
+        try {
+            assertThatThrownBy(() -> meetingService.updateMeeting(MEETING_ID, request, INVITEE_ID))
+                .isInstanceOf(ResponseStatusException.class);
+
+            assertThat(TransactionSynchronizationManager.getSynchronizations()).isEmpty();
+        } finally {
+            TransactionSynchronizationManager.clearSynchronization();
+        }
+        verifyNoInteractions(notificationService);
+    }
+
+    @Test
+    @DisplayName("주최자가 아닌 회원이 끝난 회의를 수정하면 409가 아닌 403을 반환한다")
+    void checksHostBeforeEndedMeeting() {
+        Meeting meeting = savedRoomMeeting();
+        ReflectionTestUtils.setField(meeting, "status", MeetingStatus.ENDED);
+        MeetingUpdateRequestDTO request = new MeetingUpdateRequestDTO();
+        request.setTitle("바뀐 회의");
+        given(meetingRepository.findById(MEETING_ID)).willReturn(Optional.of(meeting));
+
+        assertThatThrownBy(() -> meetingService.updateMeeting(MEETING_ID, request, INVITEE_ID))
+            .isInstanceOfSatisfying(ResponseStatusException.class, exception ->
+                assertThat(exception.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN));
+    }
+
+    @Test
+    @DisplayName("다른 소속의 회의실로 바꾸면 400을 반환하고 회의를 바꾸지 않는다")
+    void rejectsUpdateToOtherOrganizationRoom() {
+        Meeting meeting = savedRoomMeeting();
+        MeetingRoom otherRoom = otherRoom();
+        MeetingUpdateRequestDTO request = new MeetingUpdateRequestDTO();
+        request.setMeetingRoomId(OTHER_ROOM_ID);
+        given(meetingRepository.findById(MEETING_ID)).willReturn(Optional.of(meeting));
+        given(meetingRoomRepository.findById(OTHER_ROOM_ID)).willReturn(Optional.of(otherRoom));
+        willThrow(new ResponseStatusException(HttpStatus.BAD_REQUEST, ROOM_ORGANIZATION_REASON))
+            .given(meetingCreateValidator).validateMeetingRoomOrganization(host, otherRoom);
+
+        assertThatThrownBy(() -> meetingService.updateMeeting(MEETING_ID, request, HOST_ID))
+            .isInstanceOfSatisfying(ResponseStatusException.class, exception -> {
+                assertThat(exception.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+                assertThat(exception.getReason()).isEqualTo(ROOM_ORGANIZATION_REASON);
+            });
+        assertThat(meeting.getMeetingRoom()).isEqualTo(meetingRoom);
+    }
+
+    @Test
+    @DisplayName("회의실을 바꾸면 소속을 검사한 뒤 수정한다")
+    void checksRoomOrganizationWhenUpdatingRoom() {
+        Meeting meeting = savedRoomMeeting();
+        MeetingRoom otherRoom = otherRoom();
+        MeetingUpdateRequestDTO request = new MeetingUpdateRequestDTO();
+        request.setMeetingRoomId(OTHER_ROOM_ID);
+        given(meetingRepository.findById(MEETING_ID)).willReturn(Optional.of(meeting));
+        given(meetingRoomRepository.findById(OTHER_ROOM_ID)).willReturn(Optional.of(otherRoom));
+
+        MeetingResponseDTO response = meetingService.updateMeeting(MEETING_ID, request, HOST_ID);
+
+        verify(meetingCreateValidator).validateMeetingRoomOrganization(host, otherRoom);
+        assertThat(response.getMeetingRoomId()).isEqualTo(OTHER_ROOM_ID);
+    }
+
+    @Test
+    @DisplayName("회의실을 보내지 않은 수정은 소속 검사를 하지 않는다")
+    void skipsRoomOrganizationCheckWithoutRoom() {
+        Meeting meeting = savedRoomMeeting();
+        MeetingUpdateRequestDTO request = new MeetingUpdateRequestDTO();
+        request.setTitle("바뀐 회의");
+        given(meetingRepository.findById(MEETING_ID)).willReturn(Optional.of(meeting));
+
+        meetingService.updateMeeting(MEETING_ID, request, HOST_ID);
+
+        verify(meetingCreateValidator, never()).validateMeetingRoomOrganization(any(), any());
+    }
+
+    private MeetingRoom otherRoom() {
+        MeetingRoom room = MeetingRoom.builder().name("회의실 B").capacity(6).build();
+        ReflectionTestUtils.setField(room, "id", OTHER_ROOM_ID);
+        return room;
+    }
+
+    @Test
+    @DisplayName("최대 인원을 현재 참여 인원보다 적게 바꾸면 400을 반환하고 회의를 바꾸지 않는다")
+    void rejectsMaxParticipantsBelowParticipantCount() {
+        Meeting meeting = savedRoomMeeting();
+        MeetingUpdateRequestDTO request = new MeetingUpdateRequestDTO();
+        request.setMaxParticipants(2);
+        given(meetingRepository.findById(MEETING_ID)).willReturn(Optional.of(meeting));
+        given(meetingParticipantRepository.countByMeetingIdAndInviteStatusIn(
+            MEETING_ID, List.of(InviteStatus.PENDING, InviteStatus.ACCEPTED))).willReturn(3L);
+
+        assertThatThrownBy(() -> meetingService.updateMeeting(MEETING_ID, request, HOST_ID))
+            .isInstanceOfSatisfying(ResponseStatusException.class, exception -> {
+                assertThat(exception.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+                assertThat(exception.getReason()).isEqualTo("최대 참여 인원은 현재 참여 인원(3명)보다 적을 수 없습니다.");
+            });
+        assertThat(meeting.getMaxParticipants()).isEqualTo(4);
+    }
+
+    @Test
+    @DisplayName("최대 인원을 현재 참여 인원과 같게 바꾸면 수정한다")
+    void updatesMaxParticipantsEqualToParticipantCount() {
+        Meeting meeting = savedRoomMeeting();
+        MeetingUpdateRequestDTO request = new MeetingUpdateRequestDTO();
+        request.setMaxParticipants(3);
+        given(meetingRepository.findById(MEETING_ID)).willReturn(Optional.of(meeting));
+        given(meetingParticipantRepository.countByMeetingIdAndInviteStatusIn(
+            MEETING_ID, List.of(InviteStatus.PENDING, InviteStatus.ACCEPTED))).willReturn(3L);
+
+        MeetingResponseDTO response = meetingService.updateMeeting(MEETING_ID, request, HOST_ID);
+
+        assertThat(response.getMaxParticipants()).isEqualTo(3);
+    }
+
+    @Test
+    @DisplayName("최대 인원을 보내지 않은 수정은 참여 인원을 세지 않는다")
+    void skipsParticipantCountWithoutMaxParticipants() {
+        Meeting meeting = savedRoomMeeting();
+        MeetingUpdateRequestDTO request = new MeetingUpdateRequestDTO();
+        request.setTitle("바뀐 회의");
+        given(meetingRepository.findById(MEETING_ID)).willReturn(Optional.of(meeting));
+
+        meetingService.updateMeeting(MEETING_ID, request, HOST_ID);
+
+        verify(meetingParticipantRepository, never()).countByMeetingIdAndInviteStatusIn(any(), any());
+    }
+
+    @Test
+    @DisplayName("외부 회의의 상세 안내만 보내면 장소는 그대로 두고 상세 안내를 바꾼다")
+    void updatesLocationDetailOnly() {
+        Meeting meeting = savedExternalMeeting();
+        MeetingUpdateRequestDTO request = new MeetingUpdateRequestDTO();
+        request.setLocationDetail("창가 자리");
+        given(meetingRepository.findById(MEETING_ID)).willReturn(Optional.of(meeting));
+
+        meetingService.updateMeeting(MEETING_ID, request, HOST_ID);
+
+        assertThat(meeting.getLocation()).isEqualTo("강남역 카페");
+        assertThat(meeting.getLocationDetail()).isEqualTo("창가 자리");
+    }
+
+    @Test
+    @DisplayName("상세 안내에 공백만 보내면 상세 안내를 비운다")
+    void clearsLocationDetailWithBlank() {
+        Meeting meeting = savedExternalMeeting();
+        MeetingUpdateRequestDTO request = new MeetingUpdateRequestDTO();
+        request.setLocationDetail("   ");
+        given(meetingRepository.findById(MEETING_ID)).willReturn(Optional.of(meeting));
+
+        meetingService.updateMeeting(MEETING_ID, request, HOST_ID);
+
+        assertThat(meeting.getLocationDetail()).isNull();
+    }
+
+    @Test
+    @DisplayName("회의실 회의에 상세 안내만 보내면 400을 반환한다")
+    void rejectsLocationDetailOnlyForRoomMeeting() {
+        Meeting meeting = savedRoomMeeting();
+        MeetingUpdateRequestDTO request = new MeetingUpdateRequestDTO();
+        request.setLocationDetail("창가 자리");
+        given(meetingRepository.findById(MEETING_ID)).willReturn(Optional.of(meeting));
+
+        assertThatThrownBy(() -> meetingService.updateMeeting(MEETING_ID, request, HOST_ID))
+            .isInstanceOfSatisfying(ResponseStatusException.class, exception -> {
+                assertThat(exception.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+                assertThat(exception.getReason()).isEqualTo(MeetingErrorCode.MEETING_INVALID_PLACE.getMessage());
+            });
+        assertThat(meeting.getLocationDetail()).isNull();
+    }
+
+    @Test
+    @DisplayName("외부 회의를 예약할 때 빈 상세 안내를 보내면 상세 안내 없이 저장한다")
+    void createsExternalMeetingWithBlankLocationDetail() {
+        MeetingCreateRequestDTO request = new MeetingCreateRequestDTO();
+        request.setLocation("강남역 카페");
+        request.setLocationDetail("");
+        request.setTitle("외부 회의");
+        request.setStartAt(START_AT);
+        request.setEndAt(END_AT);
+        request.setMaxParticipants(4);
+        given(memberRepository.findById(HOST_ID)).willReturn(Optional.of(host));
+
+        MeetingResponseDTO response = meetingService.createMeeting(request, HOST_ID);
+
+        assertThat(response.getLocation()).isEqualTo("강남역 카페");
+        assertThat(response.getLocationDetail()).isNull();
+    }
+
+    private Meeting savedExternalMeeting() {
+        Meeting meeting = Meeting.builder().host(host).title("외부 회의").location("강남역 카페")
+            .locationDetail("2층").maxParticipants(4).startAt(START_AT).endAt(END_AT).build();
+        ReflectionTestUtils.setField(meeting, "id", MEETING_ID);
+        return meeting;
     }
 
     private Meeting savedRoomMeeting() {
@@ -323,6 +618,36 @@ class MeetingServiceTest {
                                            InviteStatus inviteStatus) {
         return MeetingParticipant.builder().meeting(meeting).member(member).role(role).inviteStatus(inviteStatus)
             .build();
+    }
+
+    // 알림 대상 확인용 참여자: 주최자, 응답 대기, 수락, 거절, 초대 취소
+    private record Receivers(Member pending, Member accepted, Member declined, Member canceled) {
+    }
+
+    private Receivers givenParticipants(Meeting meeting) {
+        Receivers receivers = new Receivers(member(2L, "대기"), member(3L, "수락"), member(4L, "거절"),
+            member(5L, "취소"));
+        given(meetingParticipantRepository.findAllWithMemberByMeetingId(MEETING_ID)).willReturn(List.of(
+            participant(meeting, host, ParticipantRole.HOST, InviteStatus.ACCEPTED),
+            participant(meeting, receivers.pending(), ParticipantRole.ATTENDEE, InviteStatus.PENDING),
+            participant(meeting, receivers.accepted(), ParticipantRole.ATTENDEE, InviteStatus.ACCEPTED),
+            participant(meeting, receivers.declined(), ParticipantRole.ATTENDEE, InviteStatus.DECLINED),
+            participant(meeting, receivers.canceled(), ParticipantRole.ATTENDEE, InviteStatus.CANCELED)
+        ));
+        return receivers;
+    }
+
+    // 트랜잭션 커밋 뒤의 동작(afterCommit)을 실행한다
+    private void commit() {
+        TransactionSynchronizationManager.getSynchronizations().forEach(TransactionSynchronization::afterCommit);
+    }
+
+    private void assertNotified(Receivers receivers, Meeting meeting, NotificationType type, String message) {
+        verify(notificationService).createNotification(receivers.pending(), meeting, host, type, message);
+        verify(notificationService).createNotification(receivers.accepted(), meeting, host, type, message);
+        verify(notificationService, never()).createNotification(eq(receivers.declined()), any(), any(), any(), any());
+        verify(notificationService, never()).createNotification(eq(receivers.canceled()), any(), any(), any(), any());
+        verify(notificationService, never()).createNotification(eq(host), any(), any(), any(), any());
     }
 
     // 상세 조회 예외의 상태와 문구를 확인한다

@@ -33,8 +33,9 @@ public class MeetingPlaceService {
 
     @Autowired
     public MeetingPlaceService(
-        @Value("${NAVER_API_HUB_CLIENT_ID:}") String clientId,
-        @Value("${NAVER_API_HUB_CLIENT_SECRET:}") String clientSecret
+        // 설정(naver.api-hub.*)을 먼저 읽고, 없으면 환경변수를 바로 읽는다 (설정 파일을 고치지 않은 환경도 그대로 동작)
+        @Value("${naver.api-hub.client-id:${NAVER_API_HUB_CLIENT_ID:}}") String clientId,
+        @Value("${naver.api-hub.client-secret:${NAVER_API_HUB_CLIENT_SECRET:}}") String clientSecret
     ) {
         this(createClientBuilder(), clientId, clientSecret);
     }

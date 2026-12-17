@@ -13,6 +13,8 @@ import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
+import sevendwarfs.minty.minty.meeting.dto.MeetingCalendarRequestDTO;
+import sevendwarfs.minty.minty.meeting.dto.MeetingCalendarResponseDTO;
 import sevendwarfs.minty.minty.meeting.dto.MeetingCreateRequestDTO;
 import sevendwarfs.minty.minty.meeting.dto.MeetingDetailResponseDTO;
 import sevendwarfs.minty.minty.meeting.dto.MeetingResponseDTO;
@@ -85,7 +87,7 @@ public class MeetingService {
             .meetingRoom(meetingRoom)
             .title(request.getTitle())
             .location(request.getLocation())
-            .locationDetail(request.getLocationDetail())
+            .locationDetail(blankToNull(request.getLocationDetail()))
             .maxParticipants(request.getMaxParticipants())
             .startAt(request.getStartAt())
             .endAt(request.getEndAt())
@@ -108,14 +110,8 @@ public class MeetingService {
         }
 
         if (!invitees.isEmpty()) {
-            List<MeetingParticipant> createdInvitees = List.copyOf(invitees);
             String message = createMeetingInvitationMessage(host, meeting);
-            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-                @Override
-                public void afterCommit() {
-                    sendMeetingNotifications(createdInvitees, meeting, host, NotificationType.MEETING_INVITED, message);
-                }
-            });
+            sendMeetingNotificationsAfterCommit(invitees, meeting, host, NotificationType.MEETING_INVITED, message);
         }
 
         return MeetingResponseDTO.from(meeting);
@@ -124,9 +120,9 @@ public class MeetingService {
     // 회의를 수정한다. 보내지 않은(null) 값은 바꾸지 않는다.
     // 조회한 엔티티의 값을 바꾸면 트랜잭션이 끝날 때 JPA가 UPDATE를 실행한다(변경 감지).
     @Transactional
-    public MeetingResponseDTO updateMeeting(Long meetingId, MeetingUpdateRequestDTO request) {
+    public MeetingResponseDTO updateMeeting(Long meetingId, MeetingUpdateRequestDTO request, Long memberId) {
         Meeting meeting = getMeeting(meetingId);
-        // TODO(#42): 주최자나 참석자만 수정할 수 있게 권한 확인
+        checkHost(meeting, memberId);
         checkChangeable(meeting);
         // 바뀐 뒤의 값을 먼저 정한다. 보내지 않은 값은 지금 값을 쓴다.
         LocalDateTime startAt = request.getStartAt() != null ? request.getStartAt() : meeting.getStartAt();
@@ -137,6 +133,11 @@ public class MeetingService {
         // 시작 시각을 바꿀 때는 예약할 때처럼 지난 시간으로 옮기지 못하게 한다
         if (request.getStartAt() != null) {
             meetingCreateValidator.validateMeetingTime(startAt, endAt);
+        }
+
+        // 최대 인원을 바꿀 때는 이미 참여한 인원보다 적게 줄이지 못하게 한다
+        if (request.getMaxParticipants() != null) {
+            checkParticipantCount(meeting.getId(), maxParticipants);
         }
 
         // 1. 시간 순서
@@ -151,10 +152,17 @@ public class MeetingService {
         if (changeToRoom && request.getLocationDetail() != null) {
             throw requestError(MeetingErrorCode.MEETING_INVALID_PLACE);
         }
+        // 장소는 그대로 두고 상세 안내만 바꾸는 경우: 상세 안내는 외부 회의에만 쓴다
+        boolean changeDetailOnly = !changeToRoom && !changeToLocation && request.getLocationDetail() != null;
+        if (changeDetailOnly && meeting.getMeetingRoom() != null) {
+            throw requestError(MeetingErrorCode.MEETING_INVALID_PLACE);
+        }
 
         MeetingRoom meetingRoom = meeting.getMeetingRoom();
         if (changeToRoom) {
             meetingRoom = getMeetingRoom(request.getMeetingRoomId());
+            // 회의실을 바꿀 때는 예약할 때처럼 호스트와 같은 소속의 회의실인지 확인한다
+            meetingCreateValidator.validateMeetingRoomOrganization(meeting.getHost(), meetingRoom);
         } else if (changeToLocation) {
             meetingRoom = null;
         }
@@ -168,7 +176,9 @@ public class MeetingService {
         if (changeToRoom) {
             meeting.changeToRoom(meetingRoom);
         } else if (changeToLocation) {
-            meeting.changeToLocation(request.getLocation(), request.getLocationDetail());
+            meeting.changeToLocation(request.getLocation(), blankToNull(request.getLocationDetail()));
+        } else if (changeDetailOnly) {
+            meeting.changeLocationDetail(blankToNull(request.getLocationDetail()));
         }
 
         meeting.update(
@@ -180,17 +190,40 @@ public class MeetingService {
             request.getEventColor()
         );
 
+        // 수정이 저장된 뒤 참여자에게 수정 알림을 보낸다
+        sendMeetingNotificationsAfterCommit(findNotificationReceivers(meeting.getId()), meeting, meeting.getHost(),
+            NotificationType.MEETING_UPDATED, "'" + meeting.getTitle() + "' 회의가 수정되었습니다.");
+
         return MeetingResponseDTO.from(meeting);
     }
 
     // 회의를 취소한다. 행은 지우지 않고 상태만 CANCELED로 바꾼다.
     @Transactional
-    public void cancelMeeting(Long meetingId) {
+    public void cancelMeeting(Long meetingId, Long memberId) {
         Meeting meeting = getMeeting(meetingId);
-        // TODO(#42): 주최자만 취소할 수 있게 권한 확인
+        checkHost(meeting, memberId);
         checkChangeable(meeting);
 
         meeting.cancel();
+
+        // 취소가 저장된 뒤 참여자에게 취소 알림을 보낸다
+        sendMeetingNotificationsAfterCommit(findNotificationReceivers(meeting.getId()), meeting, meeting.getHost(),
+            NotificationType.MEETING_CANCELED, "'" + meeting.getTitle() + "' 회의가 취소되었습니다.");
+    }
+
+    // 캘린더에 보여 줄 내 회의(주최·참석)를 기간으로 찾는다.
+    // 취소된 회의와, 내가 초대를 거절했거나 초대가 취소된 회의는 뺀다 (응답 대기·수락만 보여 준다).
+    public List<MeetingCalendarResponseDTO> getCalendar(MeetingCalendarRequestDTO request, Long memberId) {
+        // to 날짜의 회의까지 포함하도록 끝은 다음 날 0시로 잡는다
+        LocalDateTime start = request.getFrom().atStartOfDay();
+        LocalDateTime end = request.getTo().plusDays(1).atStartOfDay();
+
+        return meetingParticipantRepository
+            .findCalendar(memberId, List.of(InviteStatus.PENDING, InviteStatus.ACCEPTED),
+                MeetingStatus.CANCELED, start, end)
+            .stream()
+            .map(MeetingCalendarResponseDTO::from)
+            .toList();
     }
 
     // 회의 상세를 조회한다. 주최자와 초대에 응답 대기·수락한 참여자만 볼 수 있다.
@@ -226,6 +259,17 @@ public class MeetingService {
         }
     }
 
+    // 최대 인원이 현재 참여 인원보다 적지 않은지 확인한다
+    // 참여 인원은 주최자를 포함해 초대를 수락했거나 응답을 기다리는 참여자다 (거절·초대 취소는 빼고 센다)
+    private void checkParticipantCount(Long meetingId, int maxParticipants) {
+        long participantCount = meetingParticipantRepository.countByMeetingIdAndInviteStatusIn(
+            meetingId, List.of(InviteStatus.PENDING, InviteStatus.ACCEPTED));
+        if (maxParticipants < participantCount) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                "최대 참여 인원은 현재 참여 인원(" + participantCount + "명)보다 적을 수 없습니다.");
+        }
+    }
+
     // 회의실의 수용 인원과 시간 겹침을 확인한다
     private void checkRoom(MeetingRoom meetingRoom, int maxParticipants,
                            LocalDateTime startAt, LocalDateTime endAt, Long excludeMeetingId) {
@@ -242,8 +286,20 @@ public class MeetingService {
         return value != null && !value.isBlank();
     }
 
+    // 빈 문자열이나 공백만 있으면 null로 바꾼다 (DB가 상세 안내를 null이나 1자 이상으로만 받는다)
+    private String blankToNull(String value) {
+        return hasText(value) ? value : null;
+    }
+
     private ResponseStatusException requestError(MeetingErrorCode error) {
         return new ResponseStatusException(error.getStatus(), error.getMessage());
+    }
+
+    // 주최자만 수정·취소할 수 있다. 끝난·취소된 회의인지보다 먼저 확인한다
+    private void checkHost(Meeting meeting, Long memberId) {
+        if (!meeting.getHost().getId().equals(memberId)) {
+            throw requestError(MeetingErrorCode.MEETING_NOT_HOST);
+        }
     }
 
     // 끝났거나 취소된 회의는 수정·취소할 수 없다
@@ -263,6 +319,29 @@ public class MeetingService {
             hostName = "주최자";
         }
         return hostName + "님이 " + meeting.getTitle() + " 회의에 초대했습니다.";
+    }
+
+    // 회의 변경 알림을 받을 참여자를 찾는다. 초대 응답 대기·수락한 참여자만 받는다 (주최자는 보낼 때 뺀다).
+    private List<MeetingParticipant> findNotificationReceivers(Long meetingId) {
+        return meetingParticipantRepository.findAllWithMemberByMeetingId(meetingId).stream()
+            .filter(participant -> participant.getInviteStatus() == InviteStatus.PENDING
+                || participant.getInviteStatus() == InviteStatus.ACCEPTED)
+            .toList();
+    }
+
+    // 트랜잭션이 커밋된 뒤에 알림을 보낸다. 저장이 실패하면 알림을 보내지 않는다.
+    private void sendMeetingNotificationsAfterCommit(List<MeetingParticipant> participants, Meeting meeting,
+            Member actor, NotificationType type, String message) {
+        if (participants.isEmpty()) {
+            return;
+        }
+        List<MeetingParticipant> receivers = List.copyOf(participants);
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                sendMeetingNotifications(receivers, meeting, actor, type, message);
+            }
+        });
     }
 
     /// 알림 보내는 메서드 (자기 자신==회의 생성자는 제외)
