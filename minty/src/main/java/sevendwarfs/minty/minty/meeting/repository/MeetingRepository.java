@@ -1,6 +1,7 @@
 package sevendwarfs.minty.minty.meeting.repository;
 
 import java.time.LocalDateTime;
+import java.util.List;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -33,7 +34,7 @@ public interface MeetingRepository extends JpaRepository<Meeting, Long> {
                                      @Param("excludeMeetingId") Long excludeMeetingId);
 
     // 주최자가 시작하지 않은 채 종료 시각이 지난 회의를 ENDED로 바꾼다.
-    // 이미 시작한 회의(broadcastStartedAt 있음)는 endAbandonedMeetings가 따로 종료한다.
+    // 이미 시작한 회의(broadcastStartedAt 있음)는 회의실이 비면 endStartedMeetings로 따로 종료한다.
     @Modifying
     @Transactional
     @Query("""
@@ -47,23 +48,34 @@ public interface MeetingRepository extends JpaRepository<Meeting, Long> {
             """)
     int endUnstartedMeetings(@Param("now") LocalDateTime now);
 
-    // 주최자가 시작하고 끝내지 않은 회의를 ENDED로 바꾼다.
-    // 종료 시각 1시간 뒤(graceDeadline 이전에 끝남)와 회의 날짜 자정(todayStart 이전에 끝남) 중
-    // 먼저 오는 때에 바뀐다.
-    @Modifying
-    @Transactional
+    // 주최자가 시작하고 아직 끝내지 않은 회의의 ID를 찾는다.
+    // 회의실에 참석자가 있는지는 DB에 없으므로, 스케줄러가 이 목록에서 빈 회의실만 골라 종료한다.
     @Query("""
-            update Meeting m
-            set m.status = sevendwarfs.minty.minty.meeting.entity.MeetingStatus.ENDED
+            select m.id
+            from Meeting m
             where m.status in (
                 sevendwarfs.minty.minty.meeting.entity.MeetingStatus.SCHEDULED,
                 sevendwarfs.minty.minty.meeting.entity.MeetingStatus.IN_PROGRESS)
               and m.broadcastStartedAt is not null
               and m.broadcastEndedAt is null
-              and (m.endAt <= :graceDeadline or m.endAt < :todayStart)
             """)
-    int endAbandonedMeetings(@Param("graceDeadline") LocalDateTime graceDeadline,
-                             @Param("todayStart") LocalDateTime todayStart);
+    List<Long> findStartedUnendedMeetingIds();
+
+    // 주최자가 시작하고 끝내지 않은 회의 중 meetingIds를 ENDED로 바꾼다.
+    // 찾은 뒤에 주최자가 종료했으면 그대로 둔다.
+    @Modifying
+    @Transactional
+    @Query("""
+            update Meeting m
+            set m.status = sevendwarfs.minty.minty.meeting.entity.MeetingStatus.ENDED
+            where m.id in :meetingIds
+              and m.status in (
+                sevendwarfs.minty.minty.meeting.entity.MeetingStatus.SCHEDULED,
+                sevendwarfs.minty.minty.meeting.entity.MeetingStatus.IN_PROGRESS)
+              and m.broadcastStartedAt is not null
+              and m.broadcastEndedAt is null
+            """)
+    int endStartedMeetings(@Param("meetingIds") List<Long> meetingIds);
 
     // 시작 시각이 된 예정 회의를 IN_PROGRESS로 바꾼다.
     @Modifying
