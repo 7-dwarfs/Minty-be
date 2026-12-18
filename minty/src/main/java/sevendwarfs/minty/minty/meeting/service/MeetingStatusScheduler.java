@@ -19,6 +19,8 @@ public class MeetingStatusScheduler {
 
     private static final long INITIAL_DELAY_MILLIS = 10_000;
     private static final long RUN_INTERVAL_MILLIS = 60_000;
+    // 주최자가 시작하고 끝내지 않은 회의를 종료 시각에서 얼마나 더 기다린 뒤 종료할지
+    private static final long ABANDONED_GRACE_HOURS = 1;
 
     private final MeetingRepository meetingRepository;
 
@@ -26,7 +28,9 @@ public class MeetingStatusScheduler {
     @Scheduled(initialDelay = INITIAL_DELAY_MILLIS, fixedDelay = RUN_INTERVAL_MILLIS)
     public void updateMeetingStatuses() {
         LocalDateTime now = LocalDateTime.now();
-        int endedCount = meetingRepository.endUnstartedMeetings(now);
+        int endedCount = meetingRepository.endUnstartedMeetings(now)
+            + meetingRepository.endAbandonedMeetings(now.minusHours(ABANDONED_GRACE_HOURS),
+                now.toLocalDate().atStartOfDay());
         int startedCount = meetingRepository.startScheduledMeetings(now);
         if (endedCount > 0 || startedCount > 0) {
             log.info("Meeting statuses updated. started={}, ended={}", startedCount, endedCount);
