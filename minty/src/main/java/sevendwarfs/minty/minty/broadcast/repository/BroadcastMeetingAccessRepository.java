@@ -1,6 +1,7 @@
 package sevendwarfs.minty.minty.broadcast.repository;
 
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
@@ -79,4 +80,15 @@ public interface BroadcastMeetingAccessRepository    extends JpaRepository<Meeti
         @Param("broadcastEndedAt") LocalDateTime broadcastEndedAt,
         @Param("status") MeetingStatus status
     );
+
+    // 매일 자정 종료가 안 된 회의 일괄 종료 (회의실에 호스트만 있을 경우)
+    @Query("""
+    select m
+    from Meeting m
+    join fetch m.host
+    where m.broadcastStartedAt is not null
+      and m.broadcastEndedAt is null
+      and m.status = sevendwarfs.minty.minty.meeting.entity.MeetingStatus.IN_PROGRESS
+    """)
+    List<Meeting> findOngoingBroadcastMeetings();
 }
